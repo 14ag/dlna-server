@@ -56,17 +56,23 @@ def test_wrapper_execs_gui_even_without_session_bus(tmp_path):
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.bind(str(sock_path))
 
+    capture = tmp_path / "launch-env"
     dummy_gui = tmp_path / "native-gui"
-    dummy_gui.write_text("#!/bin/sh\nexit 0\n")
+    dummy_gui.write_text(
+        '#!/bin/sh\nprintf \'%s\\n%s\\n\' "${DLNA_SERVER_FOREGROUND:-}" '
+        '"${DBUS_SESSION_BUS_ADDRESS:-}" > "$DLNA_TEST_CAPTURE"\n'
+    )
     dummy_gui.chmod(0o755)
 
     env = dict(os.environ)
     env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    env.pop("DLNA_SERVER_FOREGROUND", None)
     env["WAYLAND_DISPLAY"] = "wayland-0"
     env["XDG_RUNTIME_DIR"] = str(runtime)
     env["DISPLAY"] = ":0"
     env["DLNA_SERVER_GUI_BIN"] = str(dummy_gui)
     env["DLNA_SERVER_BIN"] = str(dummy_gui)
+    env["DLNA_TEST_CAPTURE"] = str(capture)
 
     try:
         proc = subprocess.run(
@@ -77,3 +83,6 @@ def test_wrapper_execs_gui_even_without_session_bus(tmp_path):
         shutil.rmtree(runtime, ignore_errors=True)
 
     assert proc.returncode == 0, proc.stderr
+    foreground, bus_address = capture.read_text().splitlines()
+    assert foreground == "1"
+    assert bus_address
