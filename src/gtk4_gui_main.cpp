@@ -1857,7 +1857,7 @@ void RefreshStatus() {
         g_scanInProgress.load() ||
         DLNAServer.IsInitialScanInProgress();
     gtk_label_set_text(GTK_LABEL(g_status),
-        WideToUtf8(StatusTextFor(g_state, scanBusy, AppConfig.HasRuntimeSourceOverride(), DLNAServer.IsLocalhostMode())).c_str());
+        WideToUtf8(StatusTextFor(g_state, scanBusy, AppConfig.HasRuntimeSourceOverride(), DLNAServer.IsStandbyMode())).c_str());
 
     const bool transition =
         g_state == ServerUiState::Starting ||
@@ -2311,25 +2311,20 @@ gboolean OnPollTick(gpointer) {
     static ServerUiState lastState = ServerUiState::Stopped;
     static bool lastScanBusy = false;
     static bool lastOverride = false;
-    static bool lastLocalhost = false;
+    static bool lastStandby = false;
     const bool scanBusyNow = g_scanInProgress.load() || DLNAServer.IsInitialScanInProgress();
     const bool overrideNow = AppConfig.HasRuntimeSourceOverride();
-    const bool localhostNow = DLNAServer.IsLocalhostMode();
+    const bool standbyNow = DLNAServer.IsStandbyMode();
     if (g_state != lastState || scanBusyNow != lastScanBusy || overrideNow != lastOverride ||
-        localhostNow != lastLocalhost) {
-        const bool enteredLocalhost = localhostNow && !lastLocalhost;
+        standbyNow != lastStandby) {
+        const bool enteredStandby = standbyNow && !lastStandby;
         lastState = g_state;
         lastScanBusy = scanBusyNow;
         lastOverride = overrideNow;
-        lastLocalhost = localhostNow;
+        lastStandby = standbyNow;
         RefreshStatus();
-        if (enteredLocalhost && !g_closePending.IsPending()) {
-            MessageBoxShow(ActiveTopLevelWindow(), WideToUtf8(NetworkLostGuiText()));
-        }
-    }
-    if (g_state == ServerUiState::Running && !g_closePending.IsPending() && DLNAServer.ConsumeNetworkRestored()) {
-        if (MessageBoxQuestion(ActiveTopLevelWindow(), WideToUtf8(NetworkRestoredGuiText()))) {
-            RestartServer();
+        if (enteredStandby && !g_closePending.IsPending()) {
+            MessageBoxShow(ActiveTopLevelWindow(), WideToUtf8(StandbyEnteredGuiText()));
         }
     }
     if (g_mainWindow != nullptr && gtk_widget_get_visible(GTK_WIDGET(g_mainWindow))) {
@@ -3220,6 +3215,7 @@ int main(int argc, char** argv) {
 
     bool killServer = false;
     bool explicitHeadless = false;
+    bool foregroundRequested = g_strcmp0(g_getenv("DLNA_SERVER_FOREGROUND"), "1") == 0;
     std::vector<std::wstring> runtimeSources;
     bool wroteConfigOverride = false;
     for (int i = 1; i < argc; ++i) {
@@ -3254,7 +3250,7 @@ int main(int argc, char** argv) {
                 for (auto& p : parsed) runtimeSources.push_back(p);
             }
         } else if (arg == "--foreground") {
-            // The GUI never detaches; accept the shared POSIX help entry.
+            foregroundRequested = true;
         } else if (arg == "--no-debug") {
             AppConfig.Mutate([](Config& cfg) { cfg.debugLog = false; });
         } else if (arg == "--help") {
@@ -3339,7 +3335,8 @@ int main(int argc, char** argv) {
         g_printCloseWithContextMenuOpen || g_printPlaylistAddSensitivity ||
         g_printCloseWhileStarting || g_printCloseWhileStartingFails || g_printToolbarAccessKeys;
     // the gui never holds the terminal
-    if (ShouldDetachToBackground(false, anyTestHook || sawTestOnlyFlag)) {
+    if (ShouldDetachToBackground(false, anyTestHook || sawTestOnlyFlag,
+                                 foregroundRequested)) {
         DetachToBackgroundOrPrintReady(nullptr);
     }
     if (!anyTestHook) {
