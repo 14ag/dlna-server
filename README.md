@@ -1,4 +1,5 @@
-![Banner](./assets/banner.webp)
+![Banner](https://raw.githubusercontent.com/14ag/dlna-server/banner/banner.webp)
+
 
 # DLNA Server
 
