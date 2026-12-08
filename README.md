@@ -5,7 +5,6 @@
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey.svg)](https://github.com/14ag/dlna-server/releases)
 
-# dlna-server
 
 Share your videos, music and photos with TVs and media players on your home network.
 
