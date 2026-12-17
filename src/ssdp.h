@@ -41,7 +41,10 @@ public:
 
     // isRejoin is true when the device returns to the network after standby
     // UPnP Device Architecture 1 1 requires the boot id to increase then
-    bool Start(const std::vector<NetworkEndpoint>& endpoints, int port, const std::wstring& serverName, const std::wstring& uuid, bool isRejoin = false);
+    // Dynamic offline fallback leaves loopback multicast routing to the OS.
+    bool Start(const std::vector<NetworkEndpoint>& endpoints, int port, const std::wstring& serverName,
+               const std::wstring& uuid, bool isRejoin = false,
+               bool useDefaultMulticastRouteForLoopback = false);
     void Stop();
     // true only while the search and notify worker thread that Start
     // launched is still executing mirrors HttpServer IsHealthy exactly
@@ -105,6 +108,7 @@ private:
 
     std::vector<NetworkEndpoint> m_endpoints;
     mutable std::mutex m_endpointsMutex;
+    bool m_useDefaultMulticastRouteForLoopback = false;
     std::vector<NetworkEndpoint> EndpointsSnapshot() const {
         std::lock_guard<std::mutex> lock(m_endpointsMutex);
         return m_endpoints;

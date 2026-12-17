@@ -220,7 +220,8 @@ SSDP& SSDP::Get() {
 SSDP::SSDP() : m_running(false), m_ipv4Socket(-1), m_ipv6Socket(-1) {
 }
 
-bool SSDP::Start(const std::vector<NetworkEndpoint>& endpoints, int port, const std::wstring& serverName, const std::wstring& uuid, bool isRejoin) {
+bool SSDP::Start(const std::vector<NetworkEndpoint>& endpoints, int port, const std::wstring& serverName,
+                 const std::wstring& uuid, bool isRejoin, bool useDefaultMulticastRouteForLoopback) {
     (void)port;
     (void)serverName;
     bool expectedIdle = false;
@@ -234,6 +235,7 @@ bool SSDP::Start(const std::vector<NetworkEndpoint>& endpoints, int port, const 
     } lifecycleGuard{ m_lifecycleBusy };
 
     if (m_running.load()) return true;
+    m_useDefaultMulticastRouteForLoopback = useDefaultMulticastRouteForLoopback;
     {
         std::lock_guard<std::mutex> lock(m_endpointsMutex);
         m_endpoints = endpoints;
@@ -359,8 +361,8 @@ void SSDP::SendNotifyRound(const char* nts) {
         socklen_t destLen = 0;
         std::string hostHeader;
         if (!BuildMulticastDestination(endpoint, dest, destLen, hostHeader)) continue;
-        // a loopback endpoint may still send on the default route when the pin fails
-        if (!SetMulticastOutboundInterface(socketFd, endpoint) && !IsLoopbackEndpoint(endpoint)) {
+        const bool useDefaultRoute = m_useDefaultMulticastRouteForLoopback && IsLoopbackEndpoint(endpoint);
+        if (!useDefaultRoute && !SetMulticastOutboundInterface(socketFd, endpoint)) {
             continue;
         }
 
@@ -455,7 +457,9 @@ void SSDP::SendDelayedSearchResponse(const DelayedSearchResponse& response) {
     if (!m_running.load()) return;
     std::mutex& sendMutex = (response.endpoint.family == AF_INET) ? m_ipv4SendMutex : m_ipv6SendMutex;
     std::lock_guard<std::mutex> socketLock(sendMutex);
-    if (!SetUnicastOutboundInterface(response.socket, response.endpoint)) return;
+    if (!IsLoopbackEndpoint(response.endpoint)) {
+        SetUnicastOutboundInterface(response.socket, response.endpoint);
+    }
     for (size_t i = 0; i < response.messages.size(); ++i) {
         const std::string& message = response.messages[i];
         ssize_t sent = -1;

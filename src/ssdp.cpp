@@ -90,7 +90,8 @@ SSDP::SSDP()
       m_ipv6Socket(INVALID_SOCKET) {
 }
 
-bool SSDP::Start(const std::vector<NetworkEndpoint>& endpoints, int port, const std::wstring& serverName, const std::wstring& uuid, bool isRejoin) {
+bool SSDP::Start(const std::vector<NetworkEndpoint>& endpoints, int port, const std::wstring& serverName,
+                 const std::wstring& uuid, bool isRejoin, bool useDefaultMulticastRouteForLoopback) {
     bool expectedIdle = false;
     if (!m_lifecycleBusy.compare_exchange_strong(expectedIdle, true, std::memory_order_acq_rel)) {
         LogPrint(L"SSDP Start rejected: a Start or Stop call is already in progress.");
@@ -102,6 +103,8 @@ bool SSDP::Start(const std::vector<NetworkEndpoint>& endpoints, int port, const 
     } lifecycleGuard{ m_lifecycleBusy };
 
     if (m_running.load()) return true;
+
+    m_useDefaultMulticastRouteForLoopback = useDefaultMulticastRouteForLoopback;
 
     {
         std::lock_guard<std::mutex> lock(m_endpointsMutex);
@@ -354,8 +357,8 @@ void SSDP::SendNotifyRound(const char* nts) {
 
         std::mutex& sendMutex = (endpoint.family == AF_INET) ? m_ipv4SendMutex : m_ipv6SendMutex;
         std::lock_guard<std::mutex> socketLock(sendMutex);
-        // a loopback endpoint may still send on the default route when the pin fails
-        if (!SetOutboundInterface(socket, endpoint, true) && !IsLoopbackEndpoint(endpoint)) {
+        const bool useDefaultRoute = m_useDefaultMulticastRouteForLoopback && IsLoopbackEndpoint(endpoint);
+        if (!useDefaultRoute && !SetOutboundInterface(socket, endpoint, true)) {
             LogPrint(L"SSDP notify interface select failed: family=%d if=%lu err=%d", endpoint.family, endpoint.interfaceIndex, WSAGetLastError());
             continue;
         }
@@ -490,8 +493,8 @@ void SSDP::SendDelayedSearchResponse(const DelayedSearchResponse& response) {
     }
     std::mutex& sendMutex = (response.endpoint.family == AF_INET) ? m_ipv4SendMutex : m_ipv6SendMutex;
     std::lock_guard<std::mutex> socketLock(sendMutex);
-    // a loopback endpoint may still reply on the default route when the pin fails
-    if (!SetOutboundInterface(response.socket, response.endpoint, false) && !IsLoopbackEndpoint(response.endpoint)) {
+    if (!IsLoopbackEndpoint(response.endpoint) &&
+        !SetOutboundInterface(response.socket, response.endpoint, false)) {
         LogPrint(L"SSDP response interface select failed: if=%lu err=%d", response.endpoint.interfaceIndex, WSAGetLastError());
         return;
     }

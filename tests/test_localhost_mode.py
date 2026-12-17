@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import re
 import socket
 import subprocess
 import time
@@ -56,7 +57,9 @@ def test_force_localhost_flag_starts_local_server(dlna_binary, tmp_path):
                 continue
             for line in response.decode("utf-8", "replace").split("\r\n"):
                 if line.lower().startswith("location:"):
-                    location = line.split(":", 1)[1].strip()
+                    candidate = line.split(":", 1)[1].strip()
+                    if f":{port}/description.xml" in candidate:
+                        location = candidate
         assert location is not None
         assert urllib.request.urlopen(location, timeout=5).status == 200
         assert f":{port}/description.xml" in location
@@ -68,6 +71,23 @@ def test_force_localhost_flag_starts_local_server(dlna_binary, tmp_path):
             except subprocess.TimeoutExpired:
                 process.kill()
         probe.close()
+
+
+def test_dynamic_loopback_ssdp_uses_default_multicast_route_only():
+    header = (ROOT / "src" / "ssdp.h").read_text(encoding="utf-8")
+    common = (ROOT / "src" / "server_common.cpp").read_text(encoding="utf-8")
+    win = (ROOT / "src" / "ssdp.cpp").read_text(encoding="utf-8")
+    posix = (ROOT / "src" / "posix_ssdp.cpp").read_text(encoding="utf-8")
+    assert "useDefaultMulticastRouteForLoopback" in header
+    assert "Start(loopback, cfg.port, cfg.serverName, cfg.deviceUUID," in common
+    assert "false, useDefaultMulticastRoute" in common
+    assert "m_useDefaultMulticastRouteForLoopback && IsLoopbackEndpoint(endpoint)" in win
+    assert "m_useDefaultMulticastRouteForLoopback && IsLoopbackEndpoint(endpoint)" in posix
+    assert re.search(
+        r"if\s*\(\s*!IsLoopbackEndpoint\(response\.endpoint\)\s*&&\s*!SetOutboundInterface",
+        win,
+    )
+    assert re.search(r"if\s*\(\s*!IsLoopbackEndpoint\(response\.endpoint\)\s*\)", posix)
 
 
 def test_force_localhost_flag_makes_discovery_report_no_endpoints(dlna_binary):

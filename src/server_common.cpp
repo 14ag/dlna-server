@@ -91,15 +91,18 @@ void Server::StartNetworkChangeWatcher() {
     });
 }
 
-// advertises on loopback so clients on this computer still find the server with no network
-// a failure here never fails the server because the http side still works by url
-void Server::StartLoopbackSsdp(const ConfigSnapshot& cfg) {
+// Dynamic network-loss mode advertises a loopback LOCATION. Let the OS choose
+// the multicast route so local control points using their default route can
+// receive it, as they do with the ZeroConfigDLNA server.
+// A discovery failure never fails the server because HTTP still works by URL.
+void Server::StartLoopbackSsdp(const ConfigSnapshot& cfg, bool useDefaultMulticastRoute) {
     std::vector<NetworkEndpoint> loopback;
     if (!EnumerateLoopbackEndpoints(cfg.port, loopback)) {
         LogPrint(L"No loopback interface found; local discovery unavailable while offline.");
         return;
     }
-    if (!SSDP::Get().Start(loopback, cfg.port, cfg.serverName, cfg.deviceUUID)) {
+    if (!SSDP::Get().Start(loopback, cfg.port, cfg.serverName, cfg.deviceUUID,
+                           false, useDefaultMulticastRoute)) {
         LogPrint(L"Loopback SSDP could not start; local clients need the url.");
     }
 }
@@ -133,7 +136,7 @@ void Server::RestartSsdpForNetworkChange() {
         SSDP::Get().Stop();
         if (!SSDP::Get().Start(endpointsAfterRefresh, cfg.port, cfg.serverName, cfg.deviceUUID, true)) {
             LogPrint(L"Network restored but SSDP could not start; staying in standby and retrying.");
-            StartLoopbackSsdp(cfg);
+            StartLoopbackSsdp(cfg, false);
             return;
         }
         m_networkMode.store(NetworkMode::Normal, std::memory_order_release);

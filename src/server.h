@@ -61,7 +61,7 @@ private:
     void StartDirectoryWatcher();
     void StopDirectoryWatcher();
     void TryLeaveStandby();
-    void StartLoopbackSsdp(const ConfigSnapshot& cfg);
+    void StartLoopbackSsdp(const ConfigSnapshot& cfg, bool useDefaultMulticastRoute = true);
     void TriggerAutoRescanIfEnabled();
     std::vector<std::wstring> LocalWatchFolders() const;
 
