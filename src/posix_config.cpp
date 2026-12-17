@@ -1,4 +1,5 @@
 #include "config.h"
+#include "server.h"
 #include "dlna_utils.h"
 #include "fs_backend.h"
 #include "log.h"
@@ -173,6 +174,11 @@ std::string ResolveBundledResourcePath(const std::string& fileName) {
     return {};
 }
 
+std::wstring GetExecutableFolder() {
+    const std::string dir = ExecutableDirectory();
+    return dir == "." ? std::wstring() : Utf8ToWide(dir);
+}
+
 Config& Config::Get() {
     static Config instance;
     return instance;
@@ -192,7 +198,7 @@ Config::Config()
       deviceUUID(L""),
       deviceManufacturer(L"dlna-server contributors"),
       deviceModelName(L"dlna-server"),
-      presentationUrl(L"/"),
+      presentationUrl(L"/browse"),
       runOnBoot(false),
       defaultPlaylistEnabled(false),
       backgroundScanEnabled(false),
@@ -244,7 +250,7 @@ bool Config::IsSortByTitleEnabled() const {
 
 bool Config::IsProxyStreamsEnabled() const {
     std::shared_lock<std::shared_mutex> lock(m_mutex);
-    return proxyStreams;
+    return proxyStreams && !IsLocalhostWhitelist(ipWhiteList) && !DLNAServer.IsStandbyMode();
 }
 
 std::wstring Config::GetNetworkInterfaceAllowList() const {
@@ -360,7 +366,7 @@ void Config::Load() {
     if (defaultPlaylistPath.empty()) defaultPlaylistPath = GetDefaultPlaylistPath();
     if (deviceManufacturer.empty()) deviceManufacturer = L"dlna-server contributors";
     if (deviceModelName.empty()) deviceModelName = L"dlna-server";
-    if (presentationUrl.empty()) presentationUrl = L"/";
+    if (presentationUrl.empty()) presentationUrl = L"/browse";
     if (deviceUUID.empty()) {
         deviceUUID = GenerateUUID();
         needsSave = true;

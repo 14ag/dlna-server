@@ -1,4 +1,5 @@
 #include "config.h"
+#include "server.h"
 #include "dlna_utils.h"
 #include "log.h"
 #include "netutils.h"
@@ -132,6 +133,15 @@ std::wstring DefaultServerName() {
 
 }
 
+std::wstring GetExecutableFolder() {
+    wchar_t path[MAX_PATH];
+    DWORD len = GetModuleFileNameW(NULL, path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return std::wstring();
+    std::wstring folder(path, len);
+    const size_t slash = folder.find_last_of(L"\\/");
+    return slash == std::wstring::npos ? std::wstring() : folder.substr(0, slash);
+}
+
 Config& Config::Get() {
     static Config instance;
     return instance;
@@ -142,7 +152,7 @@ Config::Config() : port(8200), flatFolderStyle(false), showFileNamesInsteadOfTit
     debugLog(false),
     deviceManufacturer(L"dlna-server contributors"),
     deviceModelName(L"dlna-server"),
-    presentationUrl(L"/"),
+    presentationUrl(L"/browse"),
     runOnBoot(false),
     defaultPlaylistEnabled(false),
     backgroundScanEnabled(false) {
@@ -193,7 +203,7 @@ bool Config::IsSortByTitleEnabled() const {
 
 bool Config::IsProxyStreamsEnabled() const {
     std::shared_lock<std::shared_mutex> lock(m_mutex);
-    return proxyStreams;
+    return proxyStreams && !IsLocalhostWhitelist(ipWhiteList) && !DLNAServer.IsStandbyMode();
 }
 
 std::wstring Config::GetNetworkInterfaceAllowList() const {
@@ -295,14 +305,14 @@ void Config::Load() {
     deviceUUID = Utf8ToWide(ConfigValueOrDefault(values, "DeviceUUID", ""));
     deviceManufacturer = Utf8ToWide(ConfigValueOrDefault(values, "DeviceManufacturer", "dlna-server contributors"));
     deviceModelName = Utf8ToWide(ConfigValueOrDefault(values, "DeviceModelName", "dlna-server"));
-    presentationUrl = Utf8ToWide(ConfigValueOrDefault(values, "PresentationURL", "/"));
+    presentationUrl = Utf8ToWide(ConfigValueOrDefault(values, "PresentationURL", "/browse"));
     defaultPlaylistPath = Utf8ToWide(ConfigValueOrDefault(values, "DefaultPlaylistPath", ""));
     if (defaultPlaylistPath.empty()) {
         defaultPlaylistPath = GetDefaultPlaylistPath();
     }
     if (deviceManufacturer.empty()) deviceManufacturer = L"dlna-server contributors";
     if (deviceModelName.empty()) deviceModelName = L"dlna-server";
-    if (presentationUrl.empty()) presentationUrl = L"/";
+    if (presentationUrl.empty()) presentationUrl = L"/browse";
 
     bool needsSave = false;
     if (deviceUUID.empty()) {

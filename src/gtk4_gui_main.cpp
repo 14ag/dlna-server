@@ -36,6 +36,7 @@
 #include "access_keys_gtk_adapter.h"
 #include "app_identity.h"
 #include "startup_mode.h"
+#include "share_prompt_policy.h"
 #include "posix_daemonize.h"
 
 #include <gtk/gtk.h>
@@ -414,6 +415,7 @@ void StopServer();
 void RestartServer();
 void DestroyMainWindowSafely();
 void RequestClose();
+bool OfferShareOwnFolder();
 void LayoutMainWindow(int width, int height);
 void RefreshSourceList();
 void RefreshEmptyState();
@@ -1436,6 +1438,8 @@ void LoadSettingsFromConfig() {
     gtk_check_button_set_active(GTK_CHECK_BUTTON(g_showFileNamesCheck), cfg.showFileNamesInsteadOfTitles);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(g_sortByTitleCheck), cfg.sortByTitle);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(g_proxyStreamsCheck), cfg.proxyStreams);
+    gtk_widget_set_sensitive(g_proxyStreamsCheck,
+                             !IsLocalhostWhitelist(cfg.ipWhiteList) && !DLNAServer.IsStandbyMode());
     gtk_check_button_set_active(GTK_CHECK_BUTTON(g_backgroundScanCheck), cfg.backgroundScanEnabled);
     RefreshDefaultPlaylistControls();
 }
@@ -1962,6 +1966,24 @@ bool AddSourcesIfNew(const std::vector<std::wstring>& paths) {
     return true;
 }
 
+bool OfferShareOwnFolder() {
+    const ConfigSnapshot cfg = AppConfig.Snapshot();
+    const bool visible = g_mainWindow != nullptr && gtk_widget_get_visible(g_mainWindow);
+    if (!ShouldOfferShareOwnFolder(cfg.effectiveMediaSources.size(), cfg.defaultPlaylistEnabled, visible)) return false;
+    const std::wstring folder = GetExecutableFolder();
+    // unknown folder means let the normal start report the problem
+    if (folder.empty()) return false;
+    const std::string prompt = "No media sources are set.\n\nShare this folder?\n\n" + WideToUtf8(folder);
+    if (MessageBoxQuestion(ActiveTopLevelWindow(), prompt)) {
+        // direct calls on purpose because Start scans by itself
+        AppConfig.AddMediaSourceIfNew(folder);
+        AppConfig.Save();
+        RefreshSourceList();
+        StartServer();
+    }
+    return true;
+}
+
 bool IsBusy() {
     return g_state == ServerUiState::Starting || g_state == ServerUiState::Stopping;
 }
@@ -2014,12 +2036,7 @@ void ApplySourceOverridePayload(const std::string& payload) {
 
 void StartServer() {
     if (IsBusy() || g_state == ServerUiState::Running) return;
-    // A runtime --source override is a valid source set on its own; Server::Start
-    // validates against cfg.effectiveMediaSources, so this pre-check must too.
-    if (AppConfig.Snapshot().effectiveMediaSources.empty() && !AppConfig.defaultPlaylistEnabled) {
-        MessageBoxShow(GTK_WINDOW(g_mainWindow), "Add at least one media source.");
-        return;
-    }
+    if (OfferShareOwnFolder()) return;
     if (g_worker.joinable()) g_worker.join();
     g_state = ServerUiState::Starting;
     RefreshStatus();
@@ -2315,17 +2332,18 @@ gboolean OnPollTick(gpointer) {
     const bool scanBusyNow = g_scanInProgress.load() || DLNAServer.IsInitialScanInProgress();
     const bool overrideNow = AppConfig.HasRuntimeSourceOverride();
     const bool standbyNow = DLNAServer.IsStandbyMode();
+    if (g_proxyStreamsCheck != nullptr) {
+        const ConfigSnapshot cfg = AppConfig.Snapshot();
+        gtk_widget_set_sensitive(g_proxyStreamsCheck,
+                                 !IsLocalhostWhitelist(cfg.ipWhiteList) && !standbyNow);
+    }
     if (g_state != lastState || scanBusyNow != lastScanBusy || overrideNow != lastOverride ||
         standbyNow != lastStandby) {
-        const bool enteredStandby = standbyNow && !lastStandby;
         lastState = g_state;
         lastScanBusy = scanBusyNow;
         lastOverride = overrideNow;
         lastStandby = standbyNow;
         RefreshStatus();
-        if (enteredStandby && !g_closePending.IsPending()) {
-            MessageBoxShow(ActiveTopLevelWindow(), WideToUtf8(StandbyEnteredGuiText()));
-        }
     }
     if (g_mainWindow != nullptr && gtk_widget_get_visible(GTK_WIDGET(g_mainWindow))) {
         GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(g_mainWindow));
@@ -3090,6 +3108,13 @@ void OnAppActivate(GtkApplication* app, gpointer) {
             g_main_context_iteration(nullptr, TRUE);
         std::fflush(stdout);
         std::_Exit(0);
+    }
+
+    if (!g_startHeadless) {
+        g_idle_add(+[](gpointer) -> gboolean {
+            OfferShareOwnFolder();
+            return G_SOURCE_REMOVE;
+        }, nullptr);
     }
 }
 

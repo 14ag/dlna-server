@@ -40,7 +40,8 @@ public:
     // the server waits and resumes by itself when a network returns
     bool IsStandbyMode() const {
         return m_running.load(std::memory_order_acquire) &&
-               m_networkMode.load(std::memory_order_acquire) == NetworkMode::Standby;
+               (m_localhostForced.load(std::memory_order_acquire) ||
+                m_networkMode.load(std::memory_order_acquire) == NetworkMode::Standby);
     }
     std::wstring GetEndpoint() const;
     std::vector<NetworkEndpoint> GetEndpoints() const;
@@ -60,6 +61,7 @@ private:
     void StartDirectoryWatcher();
     void StopDirectoryWatcher();
     void TryLeaveStandby();
+    void StartLoopbackSsdp(const ConfigSnapshot& cfg);
     void TriggerAutoRescanIfEnabled();
     std::vector<std::wstring> LocalWatchFolders() const;
 
@@ -89,6 +91,7 @@ private:
     std::atomic<bool> m_stopWatch;
     std::atomic<bool> m_directoryWatchActive{false};
     std::atomic<NetworkMode> m_networkMode{NetworkMode::Normal};
+    std::atomic<bool> m_localhostForced{false};
 };
 
 #define DLNAServer Server::Get()

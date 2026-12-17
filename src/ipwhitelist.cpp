@@ -109,6 +109,8 @@ void IPWhitelist::Load(const std::wstring& configStr) {
 
 bool IPWhitelist::IsAllowed(const std::string& ipAddress) {
     const std::string normalized = NormalizeIpLiteral(TrimAscii(ipAddress));
+    // same machine clients are never blocked so offline local access keeps working
+    if (normalized == "::1" || normalized.rfind("127.", 0) == 0) return true;
     std::shared_lock<std::shared_mutex> lock(m_mutex);
     if (m_allowedIps.empty() && m_allowedRanges.empty()) return true; // Empty means all allowed
 

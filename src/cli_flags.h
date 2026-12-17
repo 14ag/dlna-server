@@ -53,10 +53,10 @@ inline std::wstring BuildHelpText(const std::wstring& programName) {
 // combined with --debug on the same command line see the workflow doc
 // task eight for the full requirement this decides
 inline bool IsTestOnlyFlag(const std::wstring& arg) {
-    return arg.rfind(L"--print-", 0) == 0 || arg.rfind(L"--dump-", 0) == 0;
+    return arg == L"--force-localhost" || arg.rfind(L"--print-", 0) == 0 || arg.rfind(L"--dump-", 0) == 0;
 }
 
 inline bool IsTestOnlyFlag(const std::string& arg) {
-    return arg.rfind("--print-", 0) == 0 || arg.rfind("--dump-", 0) == 0;
+    return arg == "--force-localhost" || arg.rfind("--print-", 0) == 0 || arg.rfind("--dump-", 0) == 0;
 }
 #endif

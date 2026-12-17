@@ -26,6 +26,7 @@
 #include "input_gate.h"
 #include "modal_focus.h"
 #include "function_key_action.h"
+#include "share_prompt_policy.h"
 #include "help_dialog.h"
 #include "server.h"
 #include "log.h"
@@ -41,6 +42,7 @@
 #define WM_SCAN_DONE (WM_USER + 2)
 #define WM_SERVER_OPERATION_DONE (WM_APP + 10)
 #define WM_SERVER_OPERATION_PROGRESS (WM_APP + 11)
+#define WM_OFFER_SHARE_FOLDER (WM_APP + 12)
 #define TRAY_ID 1
 
 namespace {
@@ -478,6 +480,8 @@ bool MainWindow::Create(HINSTANCE hInstance, int nCmdShow, bool startHeadless) {
     if (nCmdShow != SW_HIDE) {
         ShowWindow(m_hwnd, nCmdShow);
     }
+    // posted so the popup opens after the window is shown
+    if (!startHeadless) PostMessageW(m_hwnd, WM_OFFER_SHARE_FOLDER, 0, 0);
     RefreshToolbarMnemonics();
     return true;
 }
@@ -603,9 +607,6 @@ void MainWindow::PollNetworkMode() {
     m_lastStandbyMode = standbyNow;
     // status band text is painted in wm paint
     InvalidateRect(m_hwnd, NULL, TRUE);
-    if (standbyNow) {
-        MessageBoxW(m_hwnd, StandbyEnteredGuiText(), L"DLNA Server", MB_ICONINFORMATION | MB_OK);
-    }
 }
 
 void MainWindow::UpdateWakeLock() {
@@ -631,8 +632,26 @@ void MainWindow::SetControlsForState() {
     UpdateDeleteButton();
 }
 
+bool MainWindow::OfferShareOwnFolder() {
+    const ConfigSnapshot cfg = AppConfig.Snapshot();
+    if (!ShouldOfferShareOwnFolder(cfg.effectiveMediaSources.size(), cfg.defaultPlaylistEnabled, !m_startedHeadless)) return false;
+    const std::wstring folder = GetExecutableFolder();
+    // unknown folder means let the normal start report the problem
+    if (folder.empty()) return false;
+    const std::wstring prompt = L"No media sources are set.\n\nShare this folder?\n\n" + folder;
+    if (MessageBoxW(m_hwnd, prompt.c_str(), L"DLNA Server", MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON1) == IDYES) {
+        // direct calls on purpose because Start scans by itself and AddMediaSourceIfNew would start a second scan
+        AppConfig.AddMediaSourceIfNew(folder);
+        AppConfig.Save();
+        RefreshSourceList();
+        BeginStartServer();
+    }
+    return true;
+}
+
 void MainWindow::BeginStartServer() {
     if (IsBusy() || IsRunning()) return;
+    if (OfferShareOwnFolder()) return;
     if (m_worker.joinable()) m_worker.join();
     SetStatus(ServerUiState::Starting);
     HWND target = m_hwnd;
@@ -1363,6 +1382,10 @@ LRESULT MainWindow::HandleMessage(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lP
             SetFocus(m_hListSources);
         }
         InvalidateRect(m_hwnd, NULL, TRUE);
+        return 0;
+    }
+    case WM_OFFER_SHARE_FOLDER: {
+        OfferShareOwnFolder();
         return 0;
     }
     case WM_SERVER_OPERATION_PROGRESS: {

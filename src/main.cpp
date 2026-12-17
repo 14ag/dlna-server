@@ -95,6 +95,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
     std::vector<std::wstring> runtimeSources;
 
     AppConfig.Load();
+    for (int i = 1; i < argc; ++i) {
+        if (wcscmp(argv[i], L"--force-localhost") == 0) ForceNoNetworkEndpointsForTest().store(true);
+    }
 
     {
         int printExitCode = 0;
@@ -134,6 +137,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
             // Apply immediately for the normal Start path below
             // Print hooks read the same override through the shared prescan
             AppConfig.SetRuntimeSourceOverride(immediateOverride);
+        } else if (wcscmp(argv[i], L"--force-localhost") == 0) {
+            ForceNoNetworkEndpointsForTest().store(true);
         } else if (wcscmp(argv[i], L"--kill-server") == 0 || wcscmp(argv[i], L"-k") == 0) {
             killServer = true;
         } else if (wcscmp(argv[i], L"--debug") == 0) {

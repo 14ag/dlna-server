@@ -31,7 +31,7 @@
     ],
     "manufacturer": "dlna-server contributors",
     "modelName": "dlna-server",
-    "presentationURL": "/",
+    "presentationURL": "{HOST}/browse",
     "services": [
       {
         "SCPDURL": "/ContentDirectory.xml",
@@ -106,6 +106,7 @@
       "CaptionInfoEx",
       "class",
       "res",
+      "res",
       "title"
     ],
     "class": "object.item.videoItem",
@@ -155,6 +156,7 @@
       "child_elements": [
         "CaptionInfoEx",
         "class",
+        "res",
         "res",
         "title"
       ],

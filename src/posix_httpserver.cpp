@@ -440,6 +440,21 @@ ScopedFd client(clientSocket);
                 if (!keepAlive) return;
                 continue;
             }
+            {
+                std::string webBody;
+                std::string webLocation;
+                const int webStatus = AppContent.HandleWebRoute(path, webBody, webLocation);
+                if (webStatus == 302) {
+                    SendAll(clientSocket, "HTTP/1.1 302 Found\r\nLocation: " + webLocation + "\r\nContent-Length: 0\r\n" + ConnectionHeader(keepAlive) + "\r\n");
+                    if (!keepAlive) return;
+                    continue;
+                }
+                if (webStatus != 0) {
+                    sendText(webStatus == 200 ? "200 OK" : "404 Not Found", "text/html; charset=utf-8", webBody);
+                    if (!keepAlive) return;
+                    continue;
+                }
+            }
             if (std::string iconFileName = IconFileNameForPath(path); !iconFileName.empty()) {
                 std::string body;
                 if (!LoadServerIconPng(iconFileName, body)) {
@@ -524,7 +539,8 @@ ScopedFd client(clientSocket);
                         }
                         headers << ConnectionHeader(keepAlive)
                                 << "transferMode.dlna.org: Streaming\r\n"
-                                << "contentFeatures.dlna.org: " << BuildContentFeaturesForExtension(SourceExtension(item.path), item.mimeType, hasKnownSize) << "\r\n";
+                                << "contentFeatures.dlna.org: " << BuildContentFeaturesForExtension(SourceExtension(item.path), item.mimeType, hasKnownSize) << "\r\n"
+                                << BuildCaptionInfoHeader(hostUrl, item.id, !item.subtitlePath.empty());
 
                         std::vector<std::string> proxyReqHeaders;
                         if (FindHeaderValueCaseInsensitive(req, "Icy-MetaData") == "1") {
@@ -623,6 +639,7 @@ ScopedFd client(clientSocket);
                     headers << ConnectionHeader(keepAlive)
                             << "transferMode.dlna.org: Streaming\r\n"
                             << "contentFeatures.dlna.org: " << BuildContentFeaturesForExtension(SourceExtension(item.path), item.mimeType, true) << "\r\n"
+                            << BuildCaptionInfoHeader(hostUrl, item.id, !item.subtitlePath.empty())
                             << "\r\n";
                     SendAll(clientSocket, headers.str());
                     if (!sendBody) {
@@ -655,7 +672,8 @@ ScopedFd client(clientSocket);
 
                     std::stringstream headers;
                     headers << "HTTP/1.1 200 OK\r\n"
-                            << "Content-Type: " << subMime << "\r\n";
+                            << "Content-Type: " << subMime << "\r\n"
+                            << "transferMode.dlna.org: Interactive\r\n";
                     if (hasKnownSize) {
                         headers << "Content-Length: " << subtitleSize << "\r\n";
                     }
@@ -686,6 +704,7 @@ ScopedFd client(clientSocket);
                 std::stringstream headers;
                 headers << "HTTP/1.1 200 OK\r\n"
                         << "Content-Type: " << subMime << "\r\n"
+                        << "transferMode.dlna.org: Interactive\r\n"
                         << "Content-Length: " << static_cast<long long>(st.st_size) << "\r\n"
                         << "Accept-Ranges: none\r\nConnection: close\r\n\r\n";
                 SendAll(clientSocket, headers.str());

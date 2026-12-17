@@ -24,8 +24,8 @@ inline const wchar_t* StatusTextFor(ServerUiState state, bool scanning, bool tem
     case ServerUiState::Starting: return L"starting server...";
     case ServerUiState::Stopping: return L"stopping server...";
     case ServerUiState::Running:
-        if (temporarySource) return standbyMode ? L"temporary source (standby)" : L"temporary source";
-        return standbyMode ? L"Standby (waiting for network)" : L"Server running";
+        if (temporarySource) return standbyMode ? L"temporary source (localhost mode)" : L"temporary source";
+        return standbyMode ? L"Server running (localhost mode)" : L"Server running";
     case ServerUiState::Stopped: break;
     }
     return L"";

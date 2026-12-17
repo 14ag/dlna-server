@@ -54,6 +54,9 @@
 #include <unistd.h>
 #include "cli_print_hooks_posix.h"
 #include "app_identity.h"
+#include "subtitle_match.h"
+#include "share_prompt_policy.h"
+#include "ipwhitelist.h"
 #include "server_ui_state.h"
 
 void PrintUsage(std::ostream& out) {
@@ -67,6 +70,17 @@ bool IsPrintHook(const char* arg) {
 }
 
 } // namespace
+
+namespace {
+bool StartServerAndWaitForScan() {
+    std::wstring reason;
+    if (!DLNAServer.Start(reason)) return false;
+    while (DLNAServer.IsInitialScanInProgress()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return true;
+}
+}
 
 bool TryRunPrintHook(int argc, char** argv, int& exitCode) {
     if (argc < 2) return false;
@@ -151,6 +165,92 @@ bool TryRunPrintHook(int argc, char** argv, int& exitCode) {
             std::cout << (AppScanCancel.IsCancelled() ? "1" : "0") << std::endl;
             AppScanCancel.BeginScan();
             std::cout << (AppScanCancel.IsCancelled() ? "1" : "0") << std::endl;
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-loopback-endpoint" && i + 1 < argc) {
+            int port = 8200;
+            if (!TryParsePortStrict(argv[++i], port)) port = 8200;
+            std::vector<NetworkEndpoint> loopback;
+            const bool ok = EnumerateLoopbackEndpoints(port, loopback);
+            std::cout << "ok=" << (ok ? 1 : 0) << std::endl;
+            if (ok) {
+                std::cout << "address=" << loopback.front().address << std::endl;
+                std::cout << "location=" << loopback.front().locationUrl << std::endl;
+            }
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-offline-ssdp-lifecycle") {
+            if (!StartServerAndWaitForScan()) { exitCode = 1; return true; }
+            const std::vector<NetworkEndpoint> active = SSDP::Get().ActiveEndpoints();
+            std::cout << "standby=" << (DLNAServer.IsStandbyMode() ? 1 : 0) << std::endl;
+            std::cout << "ssdp-endpoints=" << active.size() << std::endl;
+            std::cout << "ssdp-first-address=" << (active.empty() ? std::string("none") : active.front().address) << std::endl;
+            DLNAServer.Stop();
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-should-offer-share-folder" && i + 3 < argc) {
+            const size_t count = static_cast<size_t>(std::atoll(argv[++i]));
+            const bool defaultPlaylist = std::string(argv[++i]) == "1";
+            const bool visible = std::string(argv[++i]) == "1";
+            std::cout << (ShouldOfferShareOwnFolder(count, defaultPlaylist, visible) ? "1" : "0") << std::endl;
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-pick-subtitle" && i + 2 < argc) {
+            const std::wstring stem = ToLowerWide(Utf8ToWide(argv[++i]));
+            const std::string csv = argv[++i];
+            std::vector<std::wstring> fileNames;
+            size_t start = 0;
+            while (start <= csv.size()) {
+                const size_t comma = csv.find(',', start);
+                const std::string token = csv.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                if (!token.empty()) fileNames.push_back(Utf8ToWide(token));
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            const std::wstring picked = PickSidecarSubtitleName(stem, BuildFolderListing(fileNames));
+            std::cout << (picked.empty() ? "none" : WideToUtf8(picked)) << std::endl;
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-ip-allowed" && i + 2 < argc) {
+            IPWhitelist::Get().Load(Utf8ToWide(argv[++i]));
+            std::cout << (IPWhitelist::Get().IsAllowed(argv[++i]) ? "1" : "0") << std::endl;
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-caption-info-header" && i + 3 < argc) {
+            const std::string host = argv[++i];
+            const int itemId = std::atoi(argv[++i]);
+            const bool hasSubtitle = std::string(argv[++i]) == "1";
+            std::cout << "[" << BuildCaptionInfoHeader(host, itemId, hasSubtitle) << "]" << std::endl;
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-browse-response") {
+            if (!StartServerAndWaitForScan()) { exitCode = 1; return true; }
+            const std::string browseSoap =
+                "<?xml version=\"1.0\"?>\n"
+                "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
+                "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\n"
+                "<s:Body><u:Browse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\">"
+                "<ObjectID>0</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter>"
+                "<StartingIndex>0</StartingIndex><RequestedCount>100</RequestedCount><SortCriteria></SortCriteria>"
+                "</u:Browse></s:Body></s:Envelope>\n";
+            std::cout << AppContent.HandleContentDirectoryControl(browseSoap, "127.0.0.1:8200") << std::endl;
+            DLNAServer.Stop();
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-web-route" && i + 1 < argc) {
+            const std::string route = argv[++i];
+            if (!StartServerAndWaitForScan()) { exitCode = 1; return true; }
+            std::string body;
+            std::string location;
+            const int status = AppContent.HandleWebRoute(route, body, location);
+            std::cout << "status=" << status << std::endl;
+            std::cout << "location=" << location << std::endl;
+            std::cout << body << std::endl;
+            DLNAServer.Stop();
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-device-description" && i + 1 < argc) {
+            std::cout << AppContent.GetDeviceDescriptionXML(argv[++i]) << std::endl;
             exitCode = 0; return true;
         }
         else if (arg == "--print-single-instance-lifecycle") {
@@ -594,6 +694,23 @@ bool TryRunPrintHook(int argc, char** argv, int& exitCode) {
         else if (arg == "--print-start-mode" && i + 1 < argc) {
             const size_t count = static_cast<size_t>(std::atoll(argv[++i]));
             std::cout << (DecideStartMode(count) == NetworkMode::Standby ? "standby" : "normal") << std::endl;
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-localhost-whitelist" && i + 1 < argc) {
+            std::cout << (IsLocalhostWhitelist(Utf8ToWide(argv[++i])) ? "1" : "0") << std::endl;
+            exitCode = 0; return true;
+        }
+        else if (arg == "--print-localhost-setting-lifecycle" && i + 1 < argc) {
+            AppConfig.ipWhiteList = Utf8ToWide(argv[++i]);
+            std::wstring reason;
+            const bool startOk = DLNAServer.Start(reason);
+            while (DLNAServer.IsInitialScanInProgress()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            const std::vector<NetworkEndpoint> endpoints = DLNAServer.GetEndpoints();
+            std::cout << "start-ok=" << (startOk ? "1" : "0") << std::endl;
+            std::cout << "localhost=" << (DLNAServer.IsStandbyMode() ? "1" : "0") << std::endl;
+            std::cout << "endpoint=" << (endpoints.empty() ? "none" : endpoints.front().address) << std::endl;
+            std::cout << "healthy=" << (DLNAServer.IsHealthy() ? "1" : "0") << std::endl;
+            DLNAServer.Stop();
             exitCode = 0; return true;
         }
         else if (arg == "--print-standby-mode-lifecycle") {

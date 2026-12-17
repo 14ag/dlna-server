@@ -91,11 +91,25 @@ void Server::StartNetworkChangeWatcher() {
     });
 }
 
+// advertises on loopback so clients on this computer still find the server with no network
+// a failure here never fails the server because the http side still works by url
+void Server::StartLoopbackSsdp(const ConfigSnapshot& cfg) {
+    std::vector<NetworkEndpoint> loopback;
+    if (!EnumerateLoopbackEndpoints(cfg.port, loopback)) {
+        LogPrint(L"No loopback interface found; local discovery unavailable while offline.");
+        return;
+    }
+    if (!SSDP::Get().Start(loopback, cfg.port, cfg.serverName, cfg.deviceUUID)) {
+        LogPrint(L"Loopback SSDP could not start; local clients need the url.");
+    }
+}
+
 void Server::RestartSsdpForNetworkChange() {
     std::lock_guard<std::mutex> lock(m_ssdpRestartMutex);
     if (!m_running.load(std::memory_order_acquire)) return;
     LogPrint(L"Network topology change detected; refreshing endpoints");
     const ConfigSnapshot cfg = AppConfig.Snapshot();
+    if (m_localhostForced.load(std::memory_order_acquire)) return;
     RefreshEndpoints(cfg);
     const std::vector<NetworkEndpoint> endpointsAfterRefresh = GetEndpoints();
 
@@ -107,6 +121,7 @@ void Server::RestartSsdpForNetworkChange() {
         InvalidateRoutableHostUrlCache();
         m_networkMode.store(NetworkMode::Standby, std::memory_order_release);
         SSDP::Get().Stop();
+        StartLoopbackSsdp(cfg);
         std::lock_guard<std::mutex> endpointLock(m_endpointMutex);
         m_endpoint.clear();
         return;
@@ -114,8 +129,11 @@ void Server::RestartSsdpForNetworkChange() {
     if (modeEvent == NetworkModeEvent::LeaveStandby) {
         InvalidateRoutableHostUrlCache();
         // rejoining the network so the boot id must increase
+        // loopback only SSDP is still running so stop it before the real one starts
+        SSDP::Get().Stop();
         if (!SSDP::Get().Start(endpointsAfterRefresh, cfg.port, cfg.serverName, cfg.deviceUUID, true)) {
             LogPrint(L"Network restored but SSDP could not start; staying in standby and retrying.");
+            StartLoopbackSsdp(cfg);
             return;
         }
         m_networkMode.store(NetworkMode::Normal, std::memory_order_release);
@@ -152,6 +170,7 @@ void Server::RestartSsdpForNetworkChange() {
 // quiet probe used by the watch loop while in standby
 // the full restart path logs every call so it only runs once an endpoint exists
 void Server::TryLeaveStandby() {
+    if (m_localhostForced.load(std::memory_order_acquire)) return;
     if (m_networkMode.load(std::memory_order_acquire) != NetworkMode::Standby) return;
     const ConfigSnapshot cfg = AppConfig.Snapshot();
     std::vector<NetworkEndpoint> probe;

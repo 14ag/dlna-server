@@ -92,6 +92,9 @@ std::string EffectiveSourcesResponse() {
 
 int main(int argc, char** argv) {
     AppConfig.Load();
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--force-localhost") ForceNoNetworkEndpointsForTest().store(true);
+    }
     {
         int printExitCode = 0;
         if (TryRunPrintHook(argc, argv, printExitCode)) {
@@ -134,6 +137,9 @@ int main(int argc, char** argv) {
                 }
             }
             AppConfig.SetRuntimeSourceOverride(immediateOverride);
+        }
+        else if (arg == "--force-localhost") {
+            ForceNoNetworkEndpointsForTest().store(true);
         }
         else if (arg == "--kill-server" || arg == "-k") {
             if (!SingleInstance::SendKill()) {

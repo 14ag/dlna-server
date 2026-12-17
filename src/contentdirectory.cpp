@@ -7,6 +7,7 @@
 #include "network_sources.h"
 #include "server.h"
 #include "browse_page_cap.h"
+#include "http_common.h"
 #include <algorithm>
 #include <atomic>
 #include <sstream>
@@ -319,7 +320,7 @@ std::string BuildDIDL(const std::vector<MediaItem>& items, int startingIndex, in
     const bool includeDate = ApplyDidlFilter(filter, "dc:date");
     std::string didl;
     didl.reserve(256 + (static_cast<size_t>((std::max)(0, requested)) * 512));
-    didl.append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\" xmlns:sec=\"http://www.sec.co.kr/dlna\">");
+    didl.append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\" xmlns:sec=\"http://www.sec.co.kr/dlna\" xmlns:pv=\"http://www.pv.com/pvns/\">");
     std::ostringstream entry;
     for (int i = safeStart; i < static_cast<int>(items.size()) && returnCount < requested; ++i) {
         const auto& it = items[i];
@@ -336,6 +337,8 @@ std::string BuildDIDL(const std::vector<MediaItem>& items, int startingIndex, in
             didl += entry.str();
         } else {
             const bool hasKnownSize = it.sizeBytes > 0;
+            const std::string subtitleUrl = it.subtitlePath.empty() ? std::string() : BuildSubtitleUrl(hostUrl, it.id);
+            const std::wstring subtitleExt = it.subtitlePath.empty() ? std::wstring() : SourceExtension(it.subtitlePath);
             entry << "<item id=\"" << it.id << "\" parentID=\"" << it.parentId << "\" restricted=\"1\"";
             if (!it.dcDate.empty() && it.rawDateMs > 0) {
                 entry << " rawDate=\"" << it.rawDateMs << "\"";
@@ -354,16 +357,22 @@ std::string BuildDIDL(const std::vector<MediaItem>& items, int startingIndex, in
                 if (hasKnownSize) {
                     entry << " size=\"" << it.sizeBytes << "\"";
                 }
+                if (subtitleExt == L".srt") {
+                    entry << " pv:subtitleFileType=\"SRT\" pv:subtitleFileUri=\"" << XMLEscapeUtf8(subtitleUrl) << "\"";
+                }
                  const bool exposeRemoteDirect = IsRemoteMediaUrl(it.path) && !proxyStreams && !ShouldProxyRemoteUrl(it.path);
                  entry << ">" << (exposeRemoteDirect ? XMLEscapeUtf8(WideToUtf8(it.path)) : ("http://" + hostUrl + "/media/" + std::to_string(it.id) + BuildMediaResourceUrlExtensionSuffix(it.path))) << "</res>";
             }
-            if (!it.subtitlePath.empty()) {
-                std::wstring subExtW = SourceExtension(it.subtitlePath);
-                if (!subExtW.empty() && subExtW.front() == L'.') subExtW.erase(0, 1);
-                std::string subExt = WideToUtf8(subExtW);
-                entry << "<sec:CaptionInfoEx sec:type=\"" << subExt << "\">"
-                      << "http://" << hostUrl << "/subtitle/" << it.id
-                      << "</sec:CaptionInfoEx>";
+            if (!subtitleUrl.empty()) {
+                std::string subMime = SubtitleMimeForExtension(subtitleExt);
+                subMime = subMime.substr(0, subMime.find(';'));
+                std::string subType = WideToUtf8(subtitleExt);
+                if (!subType.empty() && subType.front() == '.') subType.erase(0, 1);
+                const std::string escapedUrl = XMLEscapeUtf8(subtitleUrl);
+                if (includeResource) {
+                    entry << "<res protocolInfo=\"http-get:*:" << subMime << ":*\">" << escapedUrl << "</res>";
+                }
+                entry << "<sec:CaptionInfoEx sec:type=\"" << subType << "\">" << escapedUrl << "</sec:CaptionInfoEx>";
             }
             entry << "</item>";
             didl += entry.str();
@@ -388,6 +397,87 @@ std::string BrowseSearchResponse(const std::string& actionName, const std::vecto
 }
 }
 
+namespace {
+// every url on the page is relative so it works from any host name including loopback
+const char* const kWebPageStyle =
+    "body{font-family:sans-serif;margin:2em;background:#111;color:#eee}"
+    "a{color:#8cf;text-decoration:none;display:block;padding:.6em .8em}"
+    "a:focus,a:hover{outline:3px solid #fc0;background:#222}"
+    "a.dir::before{content:\"\\25B8\";margin-right:.5em}"
+    "video,audio{width:100%;max-height:80vh}img{max-width:100%}";
+
+// up and down move focus between links for keyboard and tv remote
+// keyCode is the fallback for old tv browsers
+const char* const kWebPageKeys =
+    "<script>document.addEventListener('keydown',function(e){"
+    "var d=e.key==='ArrowDown'||e.keyCode===40;var u=e.key==='ArrowUp'||e.keyCode===38;"
+    "if(!d&&!u)return;"
+    "var l=[].slice.call(document.querySelectorAll('a'));"
+    "var i=l.indexOf(document.activeElement);"
+    "var n=l[d?Math.min(i+1,l.length-1):Math.max(i-1,0)];"
+    "if(n){n.focus();e.preventDefault();}});"
+    "var f=document.querySelector('a');if(f)f.focus();</script></body></html>";
+
+std::string WebPageHead(const std::wstring& title) {
+    return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+           "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+           "<title>" + EscapeWide(title) + "</title><style>" + kWebPageStyle + "</style></head><body>";
+}
+
+std::string BrowseLink(int containerId) {
+    return containerId == 0 ? std::string("/browse") : "/browse/" + std::to_string(containerId);
+}
+}
+
+int ContentDirectory::HandleWebRoute(const std::string& path, std::string& body, std::string& location) {
+    if (path == "/") {
+        // older config files saved presentation url as slash
+        location = "/browse";
+        return 302;
+    }
+    int id = 0;
+    const bool isBrowse = path == "/browse" || (path.rfind("/browse/", 0) == 0 && TryParseIntStrict(path.substr(8), id));
+    const bool isPlay = path.rfind("/play/", 0) == 0 && TryParseIntStrict(path.substr(6), id);
+    if (!isBrowse && !isPlay) return 0;
+
+    const MediaItem item = AppMedia.GetItem(id);
+    std::vector<MediaItem> children;
+    const bool found = item.id != -1 &&
+        (isPlay ? !item.isFolder
+                : AppMedia.TryGetChildren(id, children) == MediaSources::GetChildrenResult::Success);
+    if (!found) {
+        body = WebPageHead(L"Not found") + "<h1>Not found</h1><a href=\"/browse\">Home</a></body></html>";
+        return 404;
+    }
+
+    if (isPlay) {
+        const std::string src = XMLEscapeUtf8("/media/" + std::to_string(item.id) + BuildMediaResourceUrlExtensionSuffix(item.path));
+        body = WebPageHead(item.title) + "<a href=\"" + BrowseLink(item.parentId) + "\">Back</a><h1>" + EscapeWide(item.title) + "</h1>";
+        if (item.mimeType.rfind(L"image/", 0) == 0) {
+            body += "<img src=\"" + src + "\">";
+        } else {
+            const std::string tag = item.mimeType.rfind(L"audio/", 0) == 0 ? "audio" : "video";
+            body += "<" + tag + " src=\"" + src + "\" controls autoplay playsinline></" + tag + ">";
+        }
+        body += "</body></html>";
+        return 200;
+    }
+
+    std::stable_partition(children.begin(), children.end(), [](const MediaItem& child) { return child.isFolder; });
+    const std::wstring title = id == 0 ? AppConfig.GetDeviceDescriptionConfig().serverName : item.title;
+    body = WebPageHead(title) + "<h1>" + EscapeWide(title) + "</h1>";
+    if (id != 0) body += "<a href=\"" + BrowseLink(item.parentId) + "\">..</a>";
+    if (children.empty()) body += "<p>No media yet</p>";
+    for (const auto& child : children) {
+        body += child.isFolder
+            ? "<a class=\"dir\" href=\"" + BrowseLink(child.id) + "\">"
+            : "<a href=\"/play/" + std::to_string(child.id) + "\">";
+        body += EscapeWide(child.title) + "</a>";
+    }
+    body += kWebPageKeys;
+    return 200;
+}
+
 ContentDirectory& ContentDirectory::Get() {
     static ContentDirectory instance;
     return instance;
@@ -399,7 +489,8 @@ std::string ContentDirectory::GetDeviceDescriptionXML(const std::string& hostUrl
     std::string serverName = XMLEscapeUtf8(WideToUtf8(cfg.serverName));
     std::string manufacturer = XMLEscapeUtf8(WideToUtf8(cfg.deviceManufacturer));
     std::string modelName = XMLEscapeUtf8(WideToUtf8(cfg.deviceModelName));
-    std::string presentationUrl = XMLEscapeUtf8(WideToUtf8(cfg.presentationUrl));
+    const std::string presentationPath = WideToUtf8(cfg.presentationUrl);
+    const std::string presentationUrl = XMLEscapeUtf8(presentationPath.rfind("http", 0) == 0 ? presentationPath : "http://" + hostUrl + presentationPath);
     std::stringstream ss;
     ss << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
        << "<root xmlns=\"urn:schemas-upnp-org:device-1-0\" xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\">\n"

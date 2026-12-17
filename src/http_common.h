@@ -16,6 +16,9 @@ constexpr size_t kHttpBufSize = 8192;
 // asking maintainers to keep them equal by hand).
 constexpr size_t kMaxClientThreads = 64;
 
+std::string BuildSubtitleUrl(const std::string& hostUrl, int itemId);
+// empty string when the item has no subtitle
+std::string BuildCaptionInfoHeader(const std::string& hostUrl, int itemId, bool hasSubtitle);
 std::string ConnectionHeader(bool keepAlive);
 bool ShouldKeepAlive(const std::string& req);
 std::string SplitRequestTarget(const std::string& requestTarget);

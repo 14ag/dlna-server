@@ -37,6 +37,11 @@ std::string BuildHttpDateHeaderValue();
 bool WriteFileAtomicUtf8(const std::wstring& path, const std::string& utf8Content);
 
 bool EnumerateNetworkEndpoints(int port, const std::wstring& interfaceAllowList, std::vector<NetworkEndpoint>& endpoints);
+// loopback only endpoint list used to advertise to clients on this computer while offline
+// returns false when no usable loopback interface exists
+bool EnumerateLoopbackEndpoints(int port, std::vector<NetworkEndpoint>& endpoints);
+// platform part returns the loopback interface index or zero when unknown
+unsigned long LoopbackInterfaceIndex();
 const NetworkEndpoint* SelectBestEndpoint(const std::vector<NetworkEndpoint>& endpoints, const SOCKADDR* remoteAddr);
 // true when both endpoint lists describe the same set of family
 // address interface index tuples regardless of vector order

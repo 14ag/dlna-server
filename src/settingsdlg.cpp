@@ -316,6 +316,9 @@ void SettingsDialog::OnInitDialog(HWND hwndDlg) {
     CheckDlgButton(hwndDlg, IDC_CHK_SHOW_FILE_NAMES, cfg.showFileNamesInsteadOfTitles ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(hwndDlg, IDC_CHK_SORT_BY_TITLE, cfg.sortByTitle ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(hwndDlg, IDC_CHK_PROXY_STREAMS, cfg.proxyStreams ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(GetDlgItem(hwndDlg, IDC_CHK_PROXY_STREAMS),
+                 !IsLocalhostWhitelist(cfg.ipWhiteList) && !DLNAServer.IsStandbyMode());
+    SetTimer(hwndDlg, 1, 1000, NULL);
     CheckDlgButton(hwndDlg, IDC_CHK_BACKGROUND_SCAN, cfg.backgroundScanEnabled ? BST_CHECKED : BST_UNCHECKED);
     UpdateDefaultPlaylistButton(hwndDlg);
     DumpDialogGeometry(hwndDlg, L"settings-geometry");
@@ -470,6 +473,12 @@ INT_PTR CALLBACK SettingsDialog::DialogProc(HWND hwndDlg, UINT uMsg, WPARAM wPar
         return (INT_PTR)TRUE;
         
     case WM_COMMAND:
+        if (LOWORD(wParam) == IDC_EDT_IP_WHITELIST && HIWORD(wParam) == EN_CHANGE) {
+            EnableWindow(GetDlgItem(hwndDlg, IDC_CHK_PROXY_STREAMS),
+                         !IsLocalhostWhitelist(GetDlgText(hwndDlg, IDC_EDT_IP_WHITELIST)) &&
+                         !DLNAServer.IsStandbyMode());
+            return (INT_PTR)TRUE;
+        }
         if (LOWORD(wParam) == IDOK) {
             if (OnOK(hwndDlg)) EndDialog(hwndDlg, LOWORD(wParam));
             return (INT_PTR)TRUE;
@@ -500,6 +509,19 @@ INT_PTR CALLBACK SettingsDialog::DialogProc(HWND hwndDlg, UINT uMsg, WPARAM wPar
             RestoreModalFocus(focusSnapshot, hwndDlg);
             return (INT_PTR)TRUE;
         }
+        break;
+
+    case WM_TIMER:
+        if (wParam == 1) {
+            EnableWindow(GetDlgItem(hwndDlg, IDC_CHK_PROXY_STREAMS),
+                         !IsLocalhostWhitelist(GetDlgText(hwndDlg, IDC_EDT_IP_WHITELIST)) &&
+                         !DLNAServer.IsStandbyMode());
+            return (INT_PTR)TRUE;
+        }
+        break;
+
+    case WM_DESTROY:
+        KillTimer(hwndDlg, 1);
         break;
 
     case WM_MENUCHAR:

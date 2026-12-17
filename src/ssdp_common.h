@@ -5,6 +5,7 @@
 #include <vector>
 #include <deque>
 #include "ssdp.h" // DelayedSearchResponse, SSDPTarget
+#include "dlna_utils.h"
 
 // The 5 standard targets this device advertises: root device, device UUID,
 // MediaServer:1, ContentDirectory:1, ConnectionManager:1.
@@ -42,6 +43,16 @@ inline constexpr int kSearchResponseSendCount = 2;
 
 // NOTIFY datagrams (this host's own multicast loopback plus peer devices) are
 // advertisements, not searches; callers drop them without logging
+// true for the endpoint built by EnumerateLoopbackEndpoints
+inline bool IsLoopbackEndpoint(const NetworkEndpoint& endpoint) {
+    return endpoint.family == AF_INET && endpoint.address == "127.0.0.1";
+}
+
+// loopback only advertising costs no network traffic so it repeats often like the python server
+inline unsigned int SsdpAliveIntervalMilliseconds(bool loopbackOnly) {
+    return loopbackOnly ? 5000u : ComputeSsdpNextAliveIntervalMilliseconds();
+}
+
 inline bool IsSsdpNotifyStartLine(const std::string& firstLine) {
     return firstLine.compare(0, 7, "NOTIFY ") == 0;
 }

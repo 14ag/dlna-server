@@ -111,9 +111,9 @@ def test_ssdp_ttl_complies_with_upnp_spec():
     assert "unsigned char ttl = 4" in posix_ssdp
     assert "int hops = 4" in posix_ssdp
     assert "ComputeSsdpStartupJitterMilliseconds" in win_ssdp
-    assert "ComputeSsdpNextAliveIntervalMilliseconds" in win_ssdp
+    assert "SsdpAliveIntervalMilliseconds(loopbackOnly)" in win_ssdp
     assert "ComputeSsdpStartupJitterMilliseconds" in posix_ssdp
-    assert "ComputeSsdpNextAliveIntervalMilliseconds" in posix_ssdp
+    assert "SsdpAliveIntervalMilliseconds(loopbackOnly)" in posix_ssdp
 
 
 def test_ssdp_jitter_helpers_are_shared_not_duplicated():

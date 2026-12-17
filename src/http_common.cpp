@@ -1,6 +1,15 @@
 #include "http_common.h"
 #include "dlna_utils.h"
 
+std::string BuildSubtitleUrl(const std::string& hostUrl, int itemId) {
+    return "http://" + hostUrl + "/subtitle/" + std::to_string(itemId);
+}
+
+std::string BuildCaptionInfoHeader(const std::string& hostUrl, int itemId, bool hasSubtitle) {
+    if (!hasSubtitle) return std::string();
+    return "CaptionInfo.sec: " + BuildSubtitleUrl(hostUrl, itemId) + "\r\n";
+}
+
 std::string ConnectionHeader(bool keepAlive) {
     return keepAlive ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
 }

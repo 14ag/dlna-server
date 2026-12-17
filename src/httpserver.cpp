@@ -512,6 +512,21 @@ void HttpServer::HandleClient(SOCKET clientSocket, const std::string& clientIP) 
                 continue;
             }
 
+            {
+                std::string webBody;
+                std::string webLocation;
+                const int webStatus = AppContent.HandleWebRoute(path, webBody, webLocation);
+                if (webStatus == 302) {
+                    SendAll(clientSocket, "HTTP/1.1 302 Found\r\nLocation: " + webLocation + "\r\nContent-Length: 0\r\n" + ConnectionHeader(keepAlive) + "\r\n");
+                    if (!keepAlive) return;
+                    continue;
+                }
+                if (webStatus != 0) {
+                    sendText(webStatus == 200 ? "200 OK" : "404 Not Found", "text/html; charset=utf-8", webBody);
+                    if (!keepAlive) return;
+                    continue;
+                }
+            }
             int iconResourceId = IconResourceForPath(path);
             if (iconResourceId != 0) {
                 std::string body;
@@ -601,7 +616,8 @@ void HttpServer::HandleClient(SOCKET clientSocket, const std::string& clientIP) 
                         }
                         headers << ConnectionHeader(keepAlive)
                                 << "transferMode.dlna.org: Streaming\r\n"
-                                << "contentFeatures.dlna.org: " << BuildContentFeaturesForExtension(SourceExtension(item.path), item.mimeType, hasKnownSize) << "\r\n";
+                                << "contentFeatures.dlna.org: " << BuildContentFeaturesForExtension(SourceExtension(item.path), item.mimeType, hasKnownSize) << "\r\n"
+                                << BuildCaptionInfoHeader(hostUrl, item.id, !item.subtitlePath.empty());
 
                         std::vector<std::string> proxyReqHeaders;
                         if (FindHeaderValueCaseInsensitive(req, "Icy-MetaData") == "1") {
@@ -695,6 +711,7 @@ void HttpServer::HandleClient(SOCKET clientSocket, const std::string& clientIP) 
                                 << ConnectionHeader(keepAlive)
                                 << "transferMode.dlna.org: Streaming\r\n"
                                 << "contentFeatures.dlna.org: " << BuildContentFeaturesForExtension(SourceExtension(item.path), item.mimeType, true) << "\r\n"
+                                << BuildCaptionInfoHeader(hostUrl, item.id, !item.subtitlePath.empty())
                                 << "\r\n";
 
                         std::string headStr = headers.str();
@@ -737,7 +754,8 @@ void HttpServer::HandleClient(SOCKET clientSocket, const std::string& clientIP) 
 
                     std::stringstream subHeaders;
                     subHeaders << "HTTP/1.1 200 OK\r\n"
-                               << "Content-Type: " << subMime << "\r\n";
+                               << "Content-Type: " << subMime << "\r\n"
+                               << "transferMode.dlna.org: Interactive\r\n";
                     if (hasKnownSize) {
                         subHeaders << "Content-Length: " << subtitleSize << "\r\n";
                     }
@@ -773,6 +791,7 @@ void HttpServer::HandleClient(SOCKET clientSocket, const std::string& clientIP) 
                         std::stringstream subHeaders;
                         subHeaders << "HTTP/1.1 200 OK\r\n"
                                    << "Content-Type: " << subMime << "\r\n"
+                                   << "transferMode.dlna.org: Interactive\r\n"
                                    << "Content-Length: " << totalBytes << "\r\n"
                                    << "Accept-Ranges: none\r\n"
                                    << "Connection: close\r\n"

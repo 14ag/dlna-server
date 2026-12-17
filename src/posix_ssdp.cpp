@@ -86,6 +86,14 @@ int CreateIPv4Socket(const std::vector<NetworkEndpoint>& endpoints) {
             LogPrint(L"SSDP IPv4 multicast join ok: if=%lu addr=%hs", endpoint.interfaceIndex, endpoint.address.c_str());
         }
     }
+    // offline loopback only set also tries the any address join
+    // this is the join the python server uses
+    if (endpoints.size() == 1 && IsLoopbackEndpoint(endpoints.front())) {
+        ip_mreq anyReq{};
+        inet_pton(AF_INET, kSsdpMulticastIPv4, &anyReq.imr_multiaddr);
+        anyReq.imr_interface.s_addr = htonl(INADDR_ANY);
+        setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &anyReq, sizeof(anyReq));
+    }
     return fd;
 }
 
@@ -351,7 +359,8 @@ void SSDP::SendNotifyRound(const char* nts) {
         socklen_t destLen = 0;
         std::string hostHeader;
         if (!BuildMulticastDestination(endpoint, dest, destLen, hostHeader)) continue;
-        if (!SetMulticastOutboundInterface(socketFd, endpoint)) {
+        // a loopback endpoint may still send on the default route when the pin fails
+        if (!SetMulticastOutboundInterface(socketFd, endpoint) && !IsLoopbackEndpoint(endpoint)) {
             continue;
         }
 
@@ -580,7 +589,9 @@ void SSDP::HandleSearchRequest(int socketFd, const SOCKADDR* remoteAddr, socklen
 
 void SSDP::ThreadWorker() {
     auto lastNotify = std::chrono::steady_clock::now();
-    auto nextAliveInterval = std::chrono::milliseconds(ComputeSsdpNextAliveIntervalMilliseconds());
+    const std::vector<NetworkEndpoint> startEndpoints = EndpointsSnapshot();
+    const bool loopbackOnly = !startEndpoints.empty() && IsLoopbackEndpoint(startEndpoints.front());
+    auto nextAliveInterval = std::chrono::milliseconds(SsdpAliveIntervalMilliseconds(loopbackOnly));
     while (m_running.load()) {
         fd_set readfds;
         FD_ZERO(&readfds);
@@ -603,7 +614,7 @@ void SSDP::ThreadWorker() {
         if (now - lastNotify >= nextAliveInterval) {
             SendNotifyRound("ssdp:alive");
             lastNotify = now;
-            nextAliveInterval = std::chrono::milliseconds(ComputeSsdpNextAliveIntervalMilliseconds());
+            nextAliveInterval = std::chrono::milliseconds(SsdpAliveIntervalMilliseconds(loopbackOnly));
         }
 
         if (result <= 0) continue;

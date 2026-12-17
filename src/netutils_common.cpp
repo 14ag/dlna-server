@@ -2,9 +2,32 @@
 #include "dlna_utils.h"
 
 #include <algorithm>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <vector>
+
+bool EnumerateLoopbackEndpoints(int port, std::vector<NetworkEndpoint>& endpoints) {
+    endpoints.clear();
+    const unsigned long interfaceIndex = LoopbackInterfaceIndex();
+    if (interfaceIndex == 0) return false;
+    NetworkEndpoint endpoint = {};
+    endpoint.family = AF_INET;
+    endpoint.interfaceIndex = interfaceIndex;
+    endpoint.prefixLength = 8;
+    endpoint.isLinkLocal = false;
+    endpoint.interfaceName = "loopback";
+    endpoint.address = "127.0.0.1";
+    endpoint.host = "127.0.0.1";
+    endpoint.locationUrl = "http://127.0.0.1:" + std::to_string(port) + "/description.xml";
+    sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    std::memcpy(&endpoint.sockaddr, &addr, sizeof(addr));
+    endpoint.sockaddrLen = static_cast<int>(sizeof(addr));
+    endpoints.push_back(endpoint);
+    return true;
+}
 
 std::string XMLEscapeUtf8(const std::string& value) {
     std::string result;

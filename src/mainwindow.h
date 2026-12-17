@@ -69,6 +69,7 @@ private:
     bool AddMediaSourceIfNew(const std::wstring& path);
     void HandleDroppedPaths(const std::vector<std::wstring>& paths);
     void OpenFolderPicker();
+    bool OfferShareOwnFolder();
     void RemoveSelectedSource();
     void BeginRescan();
     void RefreshSourceList();

@@ -20,6 +20,11 @@ public:
     std::string HandleContentDirectoryControl(const std::string& soapBody, const std::string& hostUrl);
     std::string HandleConnectionManagerControl(const std::string& soapBody);
 
+    // web page routes for the device page
+    // returns 0 when path is not a web route
+    // 200 with body filled or 404 with body filled or 302 with location filled
+    int HandleWebRoute(const std::string& path, std::string& body, std::string& location);
+
     // drops every cached Search result
     // call this right after MediaSources ResetForRescan so a stale
     // container id from before the rescan can never be served back

@@ -80,6 +80,25 @@ std::wstring NameOfPath(const std::wstring& path) {
     return slash == std::wstring::npos ? clean : clean.substr(slash + 1);
 }
 
+std::shared_ptr<const FolderListing> GetFolderListing(MediaIndexState& state, const std::wstring& folder) {
+    {
+        std::lock_guard<std::mutex> lock(state.mutationMutex);
+        auto cached = state.folderListings.find(folder);
+        if (cached != state.folderListings.end()) return cached->second;
+    }
+    // no lock held while listing the folder
+    // a second worker may build the same listing and emplace keeps the first one
+    std::vector<FsDirEntry> entries;
+    FsListDirectory(folder, entries);
+    std::vector<std::wstring> fileNames;
+    for (const auto& entry : entries) {
+        if (!entry.isDirectory) fileNames.push_back(entry.name);
+    }
+    auto listing = std::make_shared<const FolderListing>(BuildFolderListing(fileNames));
+    std::lock_guard<std::mutex> lock(state.mutationMutex);
+    return state.folderListings.emplace(folder, listing).first->second;
+}
+
 void SetAlbumArtIfExists(MediaIndexState& state, MediaItem& item) {
     if (IsRemoteMediaUrl(item.path)) return;
     std::wstring folder = item.path;
@@ -94,8 +113,6 @@ void SetAlbumArtIfExists(MediaIndexState& state, MediaItem& item) {
     std::pair<std::wstring, std::wstring> stemCacheValue;
     bool folderCacheKnown = false;
     std::pair<std::wstring, std::wstring> folderCacheValue;
-    bool namesKnown = false;
-    std::unordered_set<std::wstring> namesCopy;
     {
         std::lock_guard<std::mutex> lock(state.mutationMutex);
         auto stemCached = state.perStemAlbumArt.find(stemKey);
@@ -107,11 +124,6 @@ void SetAlbumArtIfExists(MediaIndexState& state, MediaItem& item) {
         if (folderCached != state.folderAlbumArt.end()) {
             folderCacheKnown = true;
             folderCacheValue = folderCached->second;
-        }
-        auto namesCached = state.folderFileNames.find(folder);
-        if (namesCached != state.folderFileNames.end()) {
-            namesKnown = true;
-            namesCopy = namesCached->second;
         }
     }
 
@@ -158,26 +170,17 @@ void SetAlbumArtIfExists(MediaIndexState& state, MediaItem& item) {
         return;
     }
 
-    if (!namesKnown) {
-        // Unlocked listing same rationale as the stat calls above
-        // one directory read replaces one stat per candidate name
-        // the write below stays idempotent like the stem cache write
-        std::vector<FsDirEntry> entries;
-        FsListDirectory(folder, entries);
-        for (const auto& entry : entries) {
-            if (!entry.isDirectory) namesCopy.insert(ToLowerWide(entry.name));
-        }
-    }
+    const auto listing = GetFolderListing(state, folder);
     for (const auto& candidate : BuildAlbumArtCandidateNames(L"")) {
-        if (namesCopy.find(ToLowerWide(candidate.fileName)) != namesCopy.end()) {
-            folderCacheValue = { folder + kPathSeparator + candidate.fileName, candidate.mimeType };
+        auto found = listing->names.find(ToLowerWide(candidate.fileName));
+        if (found != listing->names.end()) {
+            folderCacheValue = { folder + kPathSeparator + found->second, candidate.mimeType };
             break;
         }
     }
     {
         std::lock_guard<std::mutex> lock(state.mutationMutex);
         state.folderAlbumArt[folder] = folderCacheValue;
-        if (!namesKnown) state.folderFileNames[folder] = namesCopy;
     }
     item.albumArtPath = folderCacheValue.first;
     item.albumArtMime = folderCacheValue.second;
@@ -193,38 +196,9 @@ void SetSubtitleIfExists(MediaIndexState& state, MediaItem& item) {
     size_t slash = folder.find_last_of(L"\\/");
     folder = slash == std::wstring::npos ? L"." : folder.substr(0, slash);
 
-    bool namesKnown = false;
-    std::unordered_set<std::wstring> namesCopy;
-    {
-        std::lock_guard<std::mutex> lock(state.mutationMutex);
-        auto cached = state.folderFileNames.find(folder);
-        if (cached != state.folderFileNames.end()) {
-            namesKnown = true;
-            namesCopy = cached->second;
-        }
-    }
-
-    if (!namesKnown) {
-        // no lock held for this listing call same rationale as the
-        // unlocked stat calls in SetAlbumArtIfExists above
-        std::vector<FsDirEntry> entries;
-        FsListDirectory(folder, entries);
-        for (const auto& entry : entries) {
-            if (!entry.isDirectory) namesCopy.insert(ToLowerWide(entry.name));
-        }
-        std::lock_guard<std::mutex> lock(state.mutationMutex);
-        state.folderFileNames[folder] = namesCopy;
-    }
-
-    std::wstring stem = SourceStemName(item.path);
-    static const wchar_t* kSubExts[] = { L".srt", L".vtt", L".sub", L".ass", L".ssa", L".smi", L".txt" };
-    for (const wchar_t* subExt : kSubExts) {
-        std::wstring candidateName = ToLowerWide(stem + subExt);
-        if (namesCopy.find(candidateName) != namesCopy.end()) {
-            item.subtitlePath = folder + kPathSeparator + stem + subExt;
-            return;
-        }
-    }
+    const auto listing = GetFolderListing(state, folder);
+    const std::wstring picked = PickSidecarSubtitleName(ToLowerWide(SourceStemName(item.path)), *listing);
+    if (!picked.empty()) item.subtitlePath = folder + kPathSeparator + picked;
 }
 
 } // namespace

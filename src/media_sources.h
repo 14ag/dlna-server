@@ -18,6 +18,7 @@
 #include "task_group.h"
 #include "playlist_scan_concurrency.h"
 #include "config.h"
+#include "subtitle_match.h"
 
 class MediaDatabase;
 
@@ -59,11 +60,9 @@ struct MediaIndexState {
     std::unordered_map<std::wstring, int> containerKeys;
     std::unordered_map<std::wstring, std::pair<std::wstring, std::wstring>> folderAlbumArt;
     std::unordered_map<std::wstring, std::pair<std::wstring, std::wstring>> perStemAlbumArt;
-    // lowercased file names seen in a folder built once per folder from a
-    // single directory listing used by subtitle lookup so that finding a
-    // companion subtitle file never needs a stat call per candidate
-    // extension see the workflow document task 9
-    std::unordered_map<std::wstring, std::unordered_set<std::wstring>> folderFileNames;
+    // one directory listing per folder shared by album art and subtitle lookup
+    // handed out as a shared pointer so a lookup never copies the listing
+    std::unordered_map<std::wstring, std::shared_ptr<const FolderListing>> folderListings;
     std::unordered_set<std::wstring> duplicateKeys;
     MediaDatabase* mediaDatabase = nullptr;
 

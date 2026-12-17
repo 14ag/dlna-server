@@ -198,6 +198,9 @@ private:
 // Global config access
 #define AppConfig Config::Get()
 
+// folder that holds the running executable or empty when unknown
+std::wstring GetExecutableFolder();
+
 // POSIX bundled-resource path resolution. Searches standard locations for a
 // resource file (icon PNG, etc.) and returns the first path found, or empty.
 // Available on POSIX builds where DLNA_RESOURCE_DIR is defined.

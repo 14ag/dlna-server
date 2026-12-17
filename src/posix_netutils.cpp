@@ -1,5 +1,6 @@
 #include "netutils.h"
 #include "network_interface_policy.h"
+#include "network_mode.h"
 
 #include <algorithm>
 #include <arpa/inet.h>
@@ -211,8 +212,21 @@ std::string BuildHttpDateHeaderValue() {
     return buffer;
 }
 
+unsigned long LoopbackInterfaceIndex() {
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) return 0;
+    unsigned long index = 0;
+    for (ifaddrs* it = list; it && index == 0; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET) continue;
+        if ((it->ifa_flags & IFF_LOOPBACK) && (it->ifa_flags & IFF_UP)) index = if_nametoindex(it->ifa_name);
+    }
+    freeifaddrs(list);
+    return index;
+}
+
 bool EnumerateNetworkEndpoints(int port, const std::wstring& interfaceAllowList, std::vector<NetworkEndpoint>& endpoints) {
     endpoints.clear();
+    if (ForceNoNetworkEndpointsForTest().load()) return true;
     ifaddrs* list = nullptr;
     if (getifaddrs(&list) != 0) return false;
 

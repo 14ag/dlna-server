@@ -27,8 +27,8 @@ CASES = [
     (["--print-network-mode-event", "0", "2"], "none"),
     (["--print-network-mode-event", "1", "0"], "none"),
     (["--print-network-mode-event", "1", "3"], "leave-standby"),
-    (["--print-status-text", "2", "0", "0", "1"], "[Standby (waiting for network)]"),
-    (["--print-status-text", "2", "0", "1", "1"], "[temporary source (standby)]"),
+    (["--print-status-text", "2", "0", "0", "1"], "[Server running (localhost mode)]"),
+    (["--print-status-text", "2", "0", "1", "1"], "[temporary source (localhost mode)]"),
     (["--print-status-text", "2", "1", "0", "1"], "[scanning...]"),
     (["--print-status-text", "2", "0", "0", "0"], "[Server running]"),
 ]
@@ -104,7 +104,8 @@ def test_health_check_ignores_ssdp_in_standby():
 def test_both_start_functions_enter_standby_without_endpoints():
     for name in ("server.cpp", "posix_server.cpp"):
         text = read(name)
-        assert "startMode == NetworkMode::Normal && !SSDP::Get().Start" in text
+        assert "startMode == NetworkMode::Normal" in text
+        assert "StartLoopbackSsdp(cfg);" in text
         assert "starting in standby" in text
 
 

@@ -176,6 +176,17 @@ bool SSDP::Start(const std::vector<NetworkEndpoint>& endpoints, int port, const 
         }
     }
 
+    // offline loopback only set also tries the any address join
+    // this is the join the python server uses and it is known to work with no adapter up
+    if (m_ipv4Socket != INVALID_SOCKET && ipv4EndpointCount == 1 && IsLoopbackEndpoint(EndpointsSnapshot().front())) {
+        ip_mreq anyMembership = {};
+        InetPtonA(AF_INET, SSDP_MULTICAST_IPV4, &anyMembership.imr_multiaddr);
+        anyMembership.imr_interface.s_addr = htonl(INADDR_ANY);
+        if (setsockopt(m_ipv4Socket, IPPROTO_IP, IP_ADD_MEMBERSHIP, reinterpret_cast<const char*>(&anyMembership), sizeof(anyMembership)) == 0) {
+            ++ipv4JoinCount;
+            DiscoveryLog(L"SSDP IPv4 multicast any address join ok");
+        }
+    }
     m_ipv6Socket = WSASocketW(AF_INET6, SOCK_DGRAM, IPPROTO_UDP, NULL, 0, 0);
     if (m_ipv6Socket != INVALID_SOCKET) {
         BOOL reuse = TRUE;
@@ -343,7 +354,8 @@ void SSDP::SendNotifyRound(const char* nts) {
 
         std::mutex& sendMutex = (endpoint.family == AF_INET) ? m_ipv4SendMutex : m_ipv6SendMutex;
         std::lock_guard<std::mutex> socketLock(sendMutex);
-        if (!SetOutboundInterface(socket, endpoint, true)) {
+        // a loopback endpoint may still send on the default route when the pin fails
+        if (!SetOutboundInterface(socket, endpoint, true) && !IsLoopbackEndpoint(endpoint)) {
             LogPrint(L"SSDP notify interface select failed: family=%d if=%lu err=%d", endpoint.family, endpoint.interfaceIndex, WSAGetLastError());
             continue;
         }
@@ -478,7 +490,8 @@ void SSDP::SendDelayedSearchResponse(const DelayedSearchResponse& response) {
     }
     std::mutex& sendMutex = (response.endpoint.family == AF_INET) ? m_ipv4SendMutex : m_ipv6SendMutex;
     std::lock_guard<std::mutex> socketLock(sendMutex);
-    if (!SetOutboundInterface(response.socket, response.endpoint, false)) {
+    // a loopback endpoint may still reply on the default route when the pin fails
+    if (!SetOutboundInterface(response.socket, response.endpoint, false) && !IsLoopbackEndpoint(response.endpoint)) {
         LogPrint(L"SSDP response interface select failed: if=%lu err=%d", response.endpoint.interfaceIndex, WSAGetLastError());
         return;
     }
@@ -629,7 +642,9 @@ void SSDP::HandleSearchRequest(SOCKET socket, const SOCKADDR* remoteAddr, int re
 DWORD WINAPI SSDP::ThreadWorker(LPVOID lpParam) {
     SSDP* pThis = reinterpret_cast<SSDP*>(lpParam);
     ULONGLONG lastNotifyTicks = GetTickCount64();
-    ULONGLONG nextAliveIntervalMs = ComputeSsdpNextAliveIntervalMilliseconds();
+    const std::vector<NetworkEndpoint> startEndpoints = pThis->EndpointsSnapshot();
+    const bool loopbackOnly = !startEndpoints.empty() && IsLoopbackEndpoint(startEndpoints.front());
+    ULONGLONG nextAliveIntervalMs = SsdpAliveIntervalMilliseconds(loopbackOnly);
 
     while (pThis->m_running.load()) {
         fd_set readfds;
@@ -658,7 +673,7 @@ DWORD WINAPI SSDP::ThreadWorker(LPVOID lpParam) {
         if (now - lastNotifyTicks > nextAliveIntervalMs) {
             pThis->SendNotifyRound("ssdp:alive");
             lastNotifyTicks = now;
-            nextAliveIntervalMs = ComputeSsdpNextAliveIntervalMilliseconds();
+            nextAliveIntervalMs = SsdpAliveIntervalMilliseconds(loopbackOnly);
         }
 
         if (result <= 0) {

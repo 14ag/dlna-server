@@ -21,8 +21,8 @@ class SubtitleSupportSourceTests(unittest.TestCase):
 
         self.assertIn('xmlns:sec=\\"http://www.sec.co.kr/dlna\\"', source)
         self.assertIn("<sec:CaptionInfoEx", source)
-        self.assertIn('"/subtitle/" << it.id', source)
-        self.assertIn("!it.subtitlePath.empty()", source)
+        self.assertIn("BuildSubtitleUrl(hostUrl, it.id)", source)
+        self.assertIn("it.subtitlePath.empty()", source)
 
     def test_http_server_serves_subtitle_route(self):
         source = self.read_source("httpserver.cpp")

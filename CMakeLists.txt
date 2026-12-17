@@ -164,6 +164,8 @@ set(HEADERS
             src/win_geometry_dump.h
             src/server_ui_state.h
             src/network_mode.h
+           src/subtitle_match.h
+           src/share_prompt_policy.h
             src/media_sources.h
            resources/resource.h
      )

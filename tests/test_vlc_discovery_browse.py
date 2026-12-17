@@ -1146,7 +1146,7 @@ def build_single_video_sitemap(base_url, video_path):
             "deviceType": device.findtext("d:deviceType", namespaces=DEVICE_NS),
             "manufacturer": device.findtext("d:manufacturer", namespaces=DEVICE_NS),
             "modelName": device.findtext("d:modelName", namespaces=DEVICE_NS),
-            "presentationURL": device.findtext("d:presentationURL", namespaces=DEVICE_NS),
+            "presentationURL": _normalize_url(device.findtext("d:presentationURL", namespaces=DEVICE_NS)),
             "X_DLNADOC": device.findtext(f"{DLNA_DEVICE_NS}X_DLNADOC"),
             "URLBase": _normalize_url(desc_root.findtext("d:URLBase", namespaces=DEVICE_NS)),
             "services": services,

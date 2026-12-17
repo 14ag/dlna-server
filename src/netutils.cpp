@@ -1,6 +1,7 @@
 #include "netutils.h"
 #include "netutils_internal.h"
 #include "network_interface_policy.h"
+#include "network_mode.h"
 #include "dlna_utils.h"
 #include "log.h"
 #include <windows.h>
@@ -240,8 +241,27 @@ std::string BuildHttpDateHeaderValue() {
     return buffer;
 }
 
+unsigned long LoopbackInterfaceIndex() {
+    ULONG bufferSize = 16 * 1024;
+    std::vector<unsigned char> buffer(bufferSize);
+    IP_ADAPTER_ADDRESSES* addresses = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+    const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    ULONG status = GetAdaptersAddresses(AF_INET, flags, NULL, addresses, &bufferSize);
+    if (status == ERROR_BUFFER_OVERFLOW) {
+        buffer.resize(bufferSize);
+        addresses = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+        status = GetAdaptersAddresses(AF_INET, flags, NULL, addresses, &bufferSize);
+    }
+    if (status != NO_ERROR) return 0;
+    for (IP_ADAPTER_ADDRESSES* adapter = addresses; adapter; adapter = adapter->Next) {
+        if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK && adapter->IfIndex != 0) return adapter->IfIndex;
+    }
+    return 0;
+}
+
 bool EnumerateNetworkEndpoints(int port, const std::wstring& interfaceAllowList, std::vector<NetworkEndpoint>& endpoints) {
     endpoints.clear();
+    if (ForceNoNetworkEndpointsForTest().load()) return true;
 
     ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER |
                   GAA_FLAG_INCLUDE_GATEWAYS;

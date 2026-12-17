@@ -40,6 +40,7 @@ bool Server::Start(std::wstring& outReason) {
     m_stopping.store(false, std::memory_order_release);
     AppScanCancel.BeginScan();
     const ConfigSnapshot cfg = AppConfig.Snapshot();
+    m_localhostForced.store(IsLocalhostWhitelist(cfg.ipWhiteList), std::memory_order_release);
     IPWhitelist::Get().Load(cfg.ipWhiteList);
     if (!IsValidPort(cfg.port)) {
         LogPrint(L"Invalid HTTP port: %d", cfg.port);
@@ -56,8 +57,15 @@ bool Server::Start(std::wstring& outReason) {
     }
     // a stale routable host cache from an earlier run must never survive a start
     InvalidateRoutableHostUrlCache();
-    RefreshEndpoints(cfg);
-    std::vector<NetworkEndpoint> endpoints = GetEndpoints();
+    std::vector<NetworkEndpoint> endpoints;
+    if (m_localhostForced.load(std::memory_order_acquire)) {
+        EnumerateLoopbackEndpoints(cfg.port, endpoints);
+        std::lock_guard<std::mutex> endpointLock(m_endpointMutex);
+        m_endpoints = endpoints;
+    } else {
+        RefreshEndpoints(cfg);
+        endpoints = GetEndpoints();
+    }
     const NetworkMode startMode = DecideStartMode(endpoints.size());
     m_networkMode.store(startMode, std::memory_order_release);
 
@@ -101,12 +109,17 @@ bool Server::Start(std::wstring& outReason) {
         m_initialScanInProgress.store(false, std::memory_order_release);
         return false;
     }
-    if (startMode == NetworkMode::Normal && !SSDP::Get().Start(m_endpoints, cfg.port, cfg.serverName, cfg.deviceUUID)) {
-        LogPrint(L"Failed to start SSDP.");
-        outReason = L"Failed to start SSDP discovery";
-        HttpServer::Get().Stop();
-        m_initialScanInProgress.store(false, std::memory_order_release);
-        return false;
+    if (startMode == NetworkMode::Normal) {
+        if (!SSDP::Get().Start(m_endpoints, cfg.port, cfg.serverName, cfg.deviceUUID)) {
+            LogPrint(L"Failed to start SSDP.");
+            outReason = L"Failed to start SSDP discovery";
+            HttpServer::Get().Stop();
+            m_initialScanInProgress.store(false, std::memory_order_release);
+            return false;
+        }
+    } else {
+        // offline so advertise on loopback for clients on this computer
+        StartLoopbackSsdp(cfg);
     }
     m_running.store(true, std::memory_order_release);
     StartBackgroundScan();
