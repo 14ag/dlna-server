@@ -26,6 +26,7 @@ dlna-server shares media from your computer to DLNA and UPnP players. It runs on
 | [Platform Differences](Platform-Differences.md) | See where Windows and Linux behave differently. |
 | [Known Issues](Known-Issues.md) | See the list of known issues and their workarounds. |
 | [Specs](Specs.md) | Find the handwritten technical specifications for the app. |
+| [Privacy Policy](Privacy.md) | Learn what the app stores and shares, and how to remove it. |
 
 ### For developers
 

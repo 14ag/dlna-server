@@ -146,3 +146,5 @@ Build-time variables are in the [Development Guide](Development-Guide.md).
 - `default.m3u`: written by **Add...** in Settings. Standard M3U with `#EXTINF`, `#DLNA-SUBTITLE:` and `#EXTVLCOPT:sub-file=` lines.
 - `media-cache.tsv`: object IDs. See [Media Library Deep Dive](Media-Library.md). It is safe to delete. IDs change after that.
 - `debug.log`: log lines when **Debug log** is on.
+
+See the [Privacy Policy](Privacy.md) for what these files contain and how to delete them.
