@@ -6,7 +6,7 @@ Discovery (SSDP) is in the [Discovery Deep Dive](Discovery.md).
 
 ## HTTP server
 
-- Listens on TCP port `Port` (default 8200) on all addresses, IPv4 and IPv6, as separate sockets. If one family fails to bind, the other still runs. If both fail, the server does not start. Standby mode (no usable network address) stops SSDP only; HTTP keeps listening on all addresses.
+- The server listens on TCP port `Port` (default 8200) on all IPv4 and IPv6 addresses. If one address family cannot bind, it continues with the other; it cannot start if both fail. When no network address is usable, HTTP continues listening and SSDP uses loopback so players on this computer can still find the server.
 - HTTP/1.1 keep-alive is the default. `Connection: close` or an HTTP/1.0 request closes the connection after the reply.
 - Limits: request headers 64 KiB; SOAP body 1 MiB; 64 client workers. When all 64 are busy, new connections wait in the operating system queue.
 - Timeouts: 10 s for reads and writes; 5 s idle between keep-alive requests; 60 s for writes while streaming.

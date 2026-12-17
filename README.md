@@ -21,6 +21,8 @@ The app finds your files, then plays them on any device that supports DLNA or UP
 - Supports subtitle files and album art next to your media.
 - Can watch your folders and scan again when files change (optional).
 - Lets you limit access to chosen IP addresses or ranges.
+- Keeps the server available to players on the same computer when the network is down, and finds it on the network again when the connection returns.
+- Lets you choose localhost mode with `localhost`, `127.0.0.1`, or `127.1` in the IP whitelist. Proxy streams are disabled in localhost mode.
 - Keeps the same ID for each file between scans and restarts.
 
 ## What you need

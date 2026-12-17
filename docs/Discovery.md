@@ -207,7 +207,7 @@ Setting `DLNA_SERVER_SKIP_FIREWALL` skips all of this.
 ## Known limits
 
 - Only five targets exist. A search for any other `ST` gets no answer.
-- With no usable endpoint, SSDP does not run. The server waits in standby and is not advertised. It resumes by itself when a network appears. See [Troubleshooting](Troubleshooting.md#the-server-waits-in-standby).
+- When the computer has no usable network address, the server keeps SSDP active on loopback. This lets players on the same computer find it while the network is down. As soon as a network address returns, the server resumes normal discovery by itself.
 - No `ssdp:update` message is sent. A changed address set causes `byebye` and a new `alive` burst.
 - The IP whitelist does not apply to SSDP. It applies to HTTP.
 - Link-local IPv6 is dropped whenever another address exists.

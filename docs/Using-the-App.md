@@ -23,9 +23,9 @@ The line under the toolbar shows the state:
 | `starting server...` / `stopping server...` | A start or stop is in progress. |
 | `scanning...` | A scan is running. |
 | `Server running` | The server is running and no scan is active. |
-| `Standby (waiting for network)` | The server runs with no usable network address. SSDP is stopped, so players cannot find it. It resumes by itself when the network returns. |
+| `Server running (localhost mode)` | The server uses loopback because no network address is available or the IP whitelist selects localhost. Players on this computer can still find it. |
 | `temporary source` | The server runs with sources from the command line, not from `config.ini`. |
-| `temporary source (standby)` | Same as `temporary source`, but the server has no usable network address and is in standby. |
+| `temporary source (localhost mode)` | The server uses command-line sources and loopback discovery. |
 
 An empty list shows: *Please add shared folders or files with Add.*
 
@@ -59,7 +59,7 @@ The dialog has a **Logs** and a **Help** entry at the top.
 |---|---|---|
 | Server | Server name | Name shown on players. |
 | Server | HTTP port | TCP port of the HTTP server. Default `8200`. |
-| Server | IP whitelist | Comma-separated IP addresses or CIDR ranges that may connect. Empty means everyone. |
+| Server | IP whitelist | Comma-separated IP addresses or CIDR ranges that may connect. Leave it empty to allow everyone. Enter `localhost`, `127.0.0.1`, or `127.1` to keep the server on this computer. |
 | General | Run on Windows startup | Windows only. Starts the app with `--headless` at sign-in. |
 | General | Debug log (write to file) | Writes `debug.log` next to `config.ini`. |
 | Playlist | Default playlist | Shares `default.m3u` as a source named *Default playlist*. |
@@ -69,7 +69,7 @@ The dialog has a **Logs** and a **Help** entry at the top.
 | Media browsing | Sort by title instead of file name | Sorts items by title. Numbers sort in natural order (`2` before `10`). |
 | Media browsing | Flat folders style | Puts the files of all subfolders directly in the source folder. |
 | Media browsing | Show file names instead of titles | Uses the file name as the title. |
-| Media browsing | Proxy streams | Sends remote media through this app instead of giving the player the original URL. |
+| Media browsing | Proxy streams | Sends remote media through this app instead of giving the player the original URL. The option is disabled while the server uses localhost mode. |
 | Media browsing | Background scan | Scans again when it sees changes in local folders. |
 
 Press **OK** to save. If the server is running and you changed an option that needs a restart, a question asks: *Restart server?* The default answer is **No**. Options that ask for a restart: HTTP port, Server name, IP whitelist, Debug log, Add artist/album folders, Do not show 'All Media' folders, Sort by title, Flat folders style, Show file names, Proxy streams, Background scan, and Default playlist.
@@ -96,10 +96,10 @@ The app puts an icon in the notification area.
 
 The app watches the network. Both windows react in the same way.
 
-- **The last network address goes away.** One information box says: *Network connection lost. The server is in standby and will resume by itself when the network returns.* The status line reads `Standby (waiting for network)`.
-- **A network address comes back.** No prompt appears. The server rejoins the network by itself: SSDP advertises again and the status line reads `Server running`.
+- **The last network address goes away.** The server switches to localhost mode, where players on this computer can still find it. The app does not show a dialog.
+- **A network address comes back.** The server returns to normal discovery by itself, and the status line changes back to `Server running`.
 
-The Linux `dlna-server` command shows nothing unless **Debug log** is on. With **Debug log** on, it prints `warning: network connection lost, waiting in standby` when the network goes away. It prints nothing special when the network returns.
+The Linux `dlna-server` command shows nothing unless **Debug log** is on. With **Debug log** on, it reports when the network goes away and returns.
 
 See [Troubleshooting](Troubleshooting.md#only-this-computer-can-reach-the-server).
 

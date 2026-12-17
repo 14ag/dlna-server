@@ -110,9 +110,11 @@ Order in `Server::Stop()`:
 
 `Server::IsHealthy()` is true when the server is stopped. When it runs, it is true only if the HTTP accept loop and the SSDP worker are alive. In standby mode the SSDP worker is not needed, so only the HTTP accept loop must be alive. The user interfaces poll it. `ShouldTreatServerAsUnhealthy` needs four polls in a row to fail before it acts. One failed poll can be a normal SSDP restart.
 
-### Standby mode
+### Localhost mode
 
-When `Server::Start` finds zero network endpoints it still starts: HTTP binds to all addresses, SSDP does not start, and the server waits in standby mode with the status text `Standby (waiting for network)`. The same happens later when the network watcher sees the last endpoint disappear: `RestartSsdpForNetworkChange` stops SSDP only (HTTP keeps serving) and the server stays up in standby mode. The front ends learn about the mode by polling `Server::IsStandbyMode()` on their existing timers; the Win32 and GTK4 windows show one information box when standby begins, and the CLI prints the standby line when `--debug` is on. When the network comes back, the watcher rejoins by itself: it starts SSDP with a higher boot id, and the server advertises again without a restart.
+When no network endpoint is available, the server keeps HTTP running and starts SSDP on loopback, so players on this computer can still discover it. The status line says `Server running (localhost mode)`. When a network endpoint returns, the server switches back to normal discovery by itself, without showing a dialog.
+
+The IP whitelist can also request localhost mode. If it contains `localhost`, `127.0.0.1`, or `127.1`, the server skips network checks and uses loopback. Remove that item and restart the server to use normal network discovery again. The hidden `--force-localhost` test flag makes endpoint discovery report no endpoints. This tests the normal network-loss path without turning off the host network.
 
 ## Threads
 

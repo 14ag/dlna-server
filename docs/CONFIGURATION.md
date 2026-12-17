@@ -74,6 +74,8 @@ A comma-separated list. Each item is one IP address (IPv4 or IPv6) or a CIDR ran
 - The check runs when a client connects to the HTTP port. Blocked clients get `403 Forbidden`.
 - IPv6 zone IDs (`%eth0`) are ignored.
 - The list does not filter SSDP discovery messages.
+- You can enter `localhost`, `127.0.0.1`, or `127.1` to keep the server on this computer. The server then uses loopback and does not check network adapters. Remove that entry and restart the server when you want normal network discovery again.
+- Proxy streams are unavailable in localhost mode. The setting is disabled in the app, and the server ignores it while running from the command line.
 
 ### Network adapters
 
