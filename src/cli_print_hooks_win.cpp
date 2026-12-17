@@ -102,6 +102,11 @@ bool TryRunPrintHook(int argc, wchar_t** argv, int& exitCode) {
         }
     }
     if (i >= argc) return false;
+    if (wcscmp(argv[i], L"--print-redact-url-for-log") == 0 && i + 1 < argc) {
+        std::wcout << RedactUrlForLog(argv[++i]) << std::endl;
+        exitCode = 0;
+        return true;
+    }
     if (wcscmp(argv[i], L"--print-should-dump-dialog-geometry") == 0 && i + 1 < argc) {
         bool flagEnabled = wcscmp(argv[++i], L"1") == 0;
         std::wcout << (ShouldDumpDialogGeometry(flagEnabled) ? L"1" : L"0") << std::endl;

@@ -473,7 +473,7 @@ ScopedFd client(clientSocket);
                 }
                 MediaItem item = AppMedia.GetItem(mediaId);
                 if (item.id != -1) {
-                    LogPrint(L"HTTP media request: id=%d path=%ls", mediaId, item.path.c_str());
+                    LogPrint(L"HTTP media request: id=%d path=%ls", mediaId, RedactUrlForLog(item.path).c_str());
                     if (item.mimeType == L"video/mpegurl") {
                         // mirrors the windows httpserver cpp branch exactly
                         // see that file for the full rationale comment

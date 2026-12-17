@@ -158,6 +158,10 @@ bool TryRunPrintHook(int argc, char** argv, int& exitCode) {
     }
     if (i >= argc) return false;
     std::string arg = argv[i];
+    if (arg == "--print-redact-url-for-log" && i + 1 < argc) {
+        std::wcout << RedactUrlForLog(Utf8ToWide(argv[++i])) << std::endl;
+        exitCode = 0; return true;
+    }
         if (arg == "--print-scan-cancellation-lifecycle") {
             AppScanCancel.BeginScan();
             std::cout << (AppScanCancel.IsCancelled() ? "1" : "0") << std::endl;

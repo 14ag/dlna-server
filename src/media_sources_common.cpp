@@ -243,7 +243,7 @@ void MediaSources::Scan() {
         if (!IsPlaylistSourcePath(src.path) && !IsNetworkShareUrl(src.path)) {
             if (!FsExists(src.path)) {
                 database->RecordScanError(CanonicalMediaKey(src.path), L"Source unavailable");
-                LogPrint(L"Skipping missing source: %ls", src.path.c_str());
+                LogPrint(L"Skipping missing source: %ls", RedactUrlForLog(src.path).c_str());
                 continue;
             }
         }

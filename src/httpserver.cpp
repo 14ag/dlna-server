@@ -547,7 +547,7 @@ void HttpServer::HandleClient(SOCKET clientSocket, const std::string& clientIP) 
                 }
                 MediaItem item = AppMedia.GetItem(fileId);
                 if (item.id != -1) {
-                    LogPrint(L"HTTP media request: id=%d path=%ls", fileId, item.path.c_str());
+                    LogPrint(L"HTTP media request: id=%d path=%ls", fileId, RedactUrlForLog(item.path).c_str());
                     if (item.mimeType == L"video/mpegurl") {
                         HlsManifestFetchResult manifest = FetchHlsManifestForServing(item.path);
                         if (!manifest.fetchOk) {
