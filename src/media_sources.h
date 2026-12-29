@@ -85,6 +85,7 @@ public:
     // set see the workflow document task 7 for why this matters
     std::unordered_map<int, int> GetChildCounts(const std::vector<MediaItem>& items, size_t rangeStart, size_t rangeCount);
     int GetSystemUpdateID();
+    long long GetLastScanCompletedMs() const { return m_lastScanCompletedMs.load(std::memory_order_acquire); }
 
     enum class GetChildrenResult {
         Success,
@@ -131,6 +132,7 @@ std::shared_mutex m_mutex;   // was: std::mutex m_mutex;
     std::unordered_map<int, size_t> m_idToIndex;
     std::unordered_map<int, std::vector<size_t>> m_childrenByParent;
     std::atomic<int> m_systemUpdateId;
+    std::atomic<long long> m_lastScanCompletedMs{0};
     // bumped once per ResetForRescan call never reset never decremented
     int m_currentGeneration = 0;
     // batch mode counter incremented around a source scan; when non-zero

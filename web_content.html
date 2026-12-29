@@ -1,0 +1,536 @@
+<html lang="en">
+
+<head>
+  
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glass Music Player</title>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    /* 1 unit = 1px of the 2000px reference artboard, scaled with the board width */
+    * {
+      box-sizing: border-box
+    }
+
+    
+    html,
+    body {
+      height: 100%;
+      overflow: hidden
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Manrope', sans-serif;
+      color: #eefcfd;
+      overflow: hidden
+    }
+
+    
+    .board {
+      --scene-background:
+        radial-gradient(34% 44% at 37% 42%, rgba(17, 108, 122, .5), transparent 72%),
+        radial-gradient(26% 34% at 52% 6%, rgba(24, 120, 134, .4), transparent 72%),
+        radial-gradient(30% 40% at 99% 62%, rgba(10, 72, 88, .4), transparent 72%),
+        radial-gradient(95% 100% at 50% 47%, #0a4854 0%, #063744 42%, #032230 76%, #01121a 100%);
+      --scene-pattern:
+        radial-gradient(rgba(255, 255, 255, .07) 1.5px, transparent 1.8px),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 10px);
+      --u: min(calc((100vw - 140px) / 1276.7), calc((100dvh - 140px) / 1016.6));
+      container-type: inline-size;
+      position: relative;
+      width: 100%;
+      max-width: none;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--scene-background)
+    }
+    
+    .board::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: var(--scene-pattern);
+      background-size: 10px 10px, 100% 10px
+    }
+
+    /* Text and navigation rules are overridden by web_content.cpp.
+    .p {
+      position: absolute;
+      left: calc(var(--x)*var(--u));
+      top: calc(var(--y)*var(--u));
+      width: calc(var(--w)*var(--u));
+      height: calc(var(--h)*var(--u))
+    }
+
+    .cx {
+      transform: translate(-50%, -50%)
+    }
+
+    .cy {
+      transform: translateY(-50%)
+    }
+
+    .t {
+      font-size: calc(var(--fs)*var(--u));
+      line-height: 1.2;
+      white-space: nowrap;
+      margin: 0;
+      font-weight: 400
+    }
+    */
+
+    /* ---------- thick glass ---------- */
+    .glass {
+      position: absolute;
+      left: calc(var(--x)*var(--u));
+      top: calc(var(--y)*var(--u));
+      width: calc(var(--w)*var(--u));
+      height: calc(var(--h)*var(--u));
+      isolation: isolate;
+      overflow: visible;
+      border-radius: calc(var(--r)*var(--u));
+      background: var(--fill);
+      --glow: 0 0 calc(44*var(--u)) rgba(30, 140, 156, .2);
+      box-shadow:
+        inset calc(5*var(--u)) calc(6*var(--u)) calc(6*var(--u)) calc(-4*var(--u)) rgba(255, 255, 255, .5),
+        inset calc(-5*var(--u)) calc(-7*var(--u)) calc(8*var(--u)) calc(-5*var(--u)) rgba(165, 245, 250, .5),
+        inset calc(12*var(--u)) calc(14*var(--u)) calc(22*var(--u)) calc(-12*var(--u)) rgba(150, 230, 236, .2),
+        inset 0 0 calc(46*var(--u)) rgba(110, 205, 215, .13),
+        inset 0 calc(-34*var(--u)) calc(56*var(--u)) rgba(0, 28, 38, .3),
+        0 calc(34*var(--u)) calc(56*var(--u)) rgba(0, 8, 12, .5),
+        0 calc(7*var(--u)) calc(14*var(--u)) rgba(0, 8, 12, .55),
+        0 0 0 calc(1*var(--u)) rgba(0, 18, 26, .55),
+        var(--glow);
+      transition: filter .35s, box-shadow .35s
+    }
+
+    .glass::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: calc(2.2*var(--u));
+      z-index: 4;
+      pointer-events: none;
+      background: linear-gradient(135deg, rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, .18) 24%, rgba(255, 255, 255, .04) 52%, rgba(150, 240, 248, .2) 78%, rgba(185, 252, 255, .7) 100%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+      transition: opacity .35s
+    }
+
+    .glass::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      z-index: 4;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, transparent, rgba(255, 255, 255, .95), transparent) 14% calc(4*var(--u))/24% calc(3*var(--u)) no-repeat,
+        linear-gradient(90deg, transparent, rgba(170, 248, 252, .9), transparent) 72% calc(100% - 4*var(--u))/22% calc(3*var(--u)) no-repeat
+    }
+
+    .glass:hover {
+      filter: brightness(1.1);
+      --glow: 0 calc(22*var(--u)) calc(64*var(--u)) rgba(70, 215, 225, .38)
+    }
+
+    .glass:hover::before {
+      opacity: 1;
+      filter: brightness(1.4)
+    }
+
+    /* Text and navigation rules are overridden by web_content.cpp.
+    a:focus-visible,
+    a:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 4px;
+      border-radius: 12px
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none
+    }
+
+    .ico {
+      font-size: calc(var(--fs)*var(--u));
+      filter: drop-shadow(0 calc(2*var(--u)) calc(2*var(--u)) rgba(0, 25, 35, .5));
+      color: #eefcfd;
+      line-height: 1
+    }
+
+    .ico svg {
+      display: inline-block;
+      width: 1em;
+      height: 1em
+    }
+
+    .sub {
+      color: rgba(225, 247, 250, .72)
+    }
+    */
+
+    /* panels */
+   
+    #up {
+      --w: 751;
+      --h: 598;
+      --r: 42;
+      --panel-u: var(--u);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(1.7);
+      --fill:
+        radial-gradient(62% 46% at 12% 5%, rgba(105, 200, 210, .8), transparent 72%),
+        linear-gradient(101deg, transparent 35%, rgba(135, 205, 210, .2) 46%, rgba(95, 175, 185, .12) 55%, transparent 67%),
+        radial-gradient(50% 45% at 86% 92%, rgba(62, 155, 170, .22), transparent 72%),
+        linear-gradient(170deg, #117380 0%, #0d5967 50%, #09414f 100%)
+    }
+
+    .glass>* {
+      position: absolute;
+      --w: initial;
+      --h: initial
+    }
+
+    .panel-clip {
+      inset: 0;
+      overflow: hidden;
+      border-radius: inherit
+    }
+
+    .panel-clip>* {
+      position: absolute;
+      --w: initial;
+      --h: initial
+    }
+
+    /* Text and navigation rules are overridden by web_content.cpp.
+    .queue {
+      left: 0;
+      top: calc(90*var(--u));
+      width: 100%;
+      height: calc(470*var(--u));
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-color: rgba(255, 255, 255, .2) transparent;
+      scrollbar-width: thin
+    }
+
+    .queue>* {
+      position: absolute;
+      --w: initial;
+      --h: initial
+    }
+
+    .queue::-webkit-scrollbar {
+      width: 5px;
+      background: transparent
+    }
+
+    .queue::-webkit-scrollbar-track {
+      background: transparent
+    }
+
+    .queue::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, .4);
+      border-radius: 0
+    }
+    */
+
+    /* Text and navigation rules are overridden by web_content.cpp.
+    #up-back {
+      --x: 46;
+      --y: 52;
+      --fs: 30
+    }
+
+    #up-title {
+      --x: 70;
+      --y: 54;
+      --fs: 29;
+      font-weight: 600
+    }
+
+    #up-meta {
+      --x: 703;
+      --y: 57;
+      --fs: 18;
+      transform: translate(-100%, -50%)
+    }
+
+    .row {
+      position: absolute;
+      left: calc(27*var(--u));
+      width: calc(697*var(--u));
+      height: calc(83*var(--u));
+      padding: 0 calc(21*var(--u));
+      display: flex;
+      align-items: center;
+      gap: calc(24*var(--u));
+      border-radius: calc(24*var(--u));
+      transition: background .3s, box-shadow .3s
+    }
+
+    .row:hover {
+      background: rgba(150, 222, 230, .16);
+      box-shadow: none
+    }
+
+    .dv {
+      left: calc(48*var(--u));
+      width: calc(655*var(--u));
+      height: calc(1.5*var(--u));
+      background: rgba(235, 252, 254, .2)
+    }
+    */
+
+    .thumb {
+      position: relative;
+      flex: none;
+      width: calc(64*var(--u));
+      height: calc(64*var(--u));
+      border-radius: calc(12*var(--u));
+      overflow: hidden;
+      background: radial-gradient(circle, rgba(190, 235, 240, .55) 0, rgba(130, 200, 208, .3) 40%, transparent 75%), linear-gradient(145deg, #3b8f9b, #1d6a78);
+      box-shadow: inset 0 0 0 calc(1.5*var(--u)) rgba(200, 240, 244, .3), inset 0 calc(1.5*var(--u)) calc(1.5*var(--u)) rgba(255, 255, 255, .25), inset 0 calc(-4*var(--u)) calc(7*var(--u)) rgba(0, 40, 55, .3), 0 calc(3*var(--u)) calc(6*var(--u)) rgba(0, 18, 26, .3)
+    }
+
+    .thumb::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-radial-gradient(circle at 50% 50%, transparent 0 calc(5*var(--u)), rgba(220, 250, 252, .5) calc(5*var(--u)) calc(6.5*var(--u)), transparent calc(6.5*var(--u)) calc(10*var(--u)));
+      -webkit-mask: radial-gradient(circle, transparent 0 calc(6*var(--u)), #000 calc(7*var(--u)), #000 calc(27*var(--u)), transparent calc(30*var(--u)));
+      mask: radial-gradient(circle, transparent 0 calc(6*var(--u)), #000 calc(7*var(--u)), #000 calc(27*var(--u)), transparent calc(30*var(--u)))
+    }
+
+    .thumb::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(130deg, rgba(255, 255, 255, .25), transparent 45%)
+    }
+
+    .tx {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: calc(5*var(--u))
+    }
+
+    .tx b {
+      font-weight: 500;
+      font-size: calc(24*var(--u));
+      line-height: 1.15;
+      white-space: nowrap
+    }
+
+    .tx span {
+      font-size: calc(18*var(--u));
+      line-height: 1.15;
+      color: rgba(225, 247, 250, .68);
+      white-space: nowrap
+    }
+
+    .bars {
+      font-size: calc(21*var(--u));
+      margin-right: calc(24*var(--u))
+    }
+
+    .dur {
+      font-size: calc(18*var(--u));
+      color: rgba(225, 247, 250, .78);
+      width: calc(44*var(--u));
+      text-align: right
+    }
+
+    /* sparkles */
+    .star {
+      position: absolute;
+      pointer-events: none;
+      z-index: 6;
+      transform: translate(-50%, -50%)
+    }
+
+    .star::before,
+    .star::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%)
+    }
+
+    .star::before {
+      width: calc(var(--sw)*var(--u));
+      height: calc(2.4*var(--u));
+      background: linear-gradient(90deg, transparent, #fff 50%, transparent)
+    }
+
+    .star::after {
+      width: calc(2.4*var(--u));
+      height: calc(var(--sh)*var(--u));
+      background: linear-gradient(180deg, transparent, #fff 50%, transparent)
+    }
+
+    .star i {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: calc(26*var(--u));
+      height: calc(26*var(--u));
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(rgba(255, 255, 255, 1) 12%, rgba(255, 255, 255, .45) 38%, transparent 70%)
+    }
+
+    #st1 {
+      left: calc(var(--r)*var(--panel-u)*.2929);
+      top: calc(var(--r)*var(--panel-u)*.2929);
+      width: 1px;
+      height: 1px;
+      --u: 1px;
+      --sw: 150;
+      --sh: 150;
+      transform: translate(-50%, -50%) scale(.588235)
+    }
+
+    #st1::after {
+      height: calc(160*var(--u))
+    }
+
+    @media (orientation: portrait) {
+      .board {
+        --u: 1px
+      }
+
+      #up {
+        --u: 1px;
+        left: 50%;
+        top: 50%;
+        width: calc(100vw - 10px);
+        height: calc(100dvh - 100px);
+        transform: translate(-50%, -50%)
+      }
+
+      .panel-clip {
+        border-radius: inherit
+      }
+
+      /* Text and navigation rules are overridden by web_content.cpp.
+      .queue {
+        top: 82px;
+        bottom: 12px;
+        left: 12px;
+        width: calc(100% - 24px);
+        height: auto;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-evenly;
+        gap: 4px;
+        overflow: hidden;
+        scrollbar-width: none
+      }
+
+      .queue::-webkit-scrollbar { display: none }
+
+      #up-back {
+        --x: 28;
+        --y: 42;
+        --fs: 24
+      }
+
+      #up-title {
+        --x: initial;
+        left: 60px;
+        top: 42px;
+        transform: translateY(-50%);
+        font-size: 24px;
+        text-shadow: 0 3px 5px rgba(0, 0, 0, .2)
+      }
+
+      #up-meta {
+        --x: initial;
+        left: auto;
+        right: 18px;
+        top: 42px;
+        transform: translateY(-50%);
+        font-size: 14px
+      }
+
+      .row {
+        position: relative;
+        left: 0;
+        width: 100%;
+        height: clamp(44px, 8dvh, 68px);
+        flex: 0 0 clamp(44px, 8dvh, 68px);
+        padding: 0 12px;
+        gap: 10px;
+        border-radius: 12px
+      }
+      */
+
+      .thumb {
+        width: clamp(36px, 10vw, 44px);
+        height: clamp(36px, 10vw, 44px);
+        border-radius: 9px
+      }
+
+      /* Text and navigation rules are overridden by web_content.cpp.
+      .tx { gap: 3px }
+      .tx b { font-size: clamp(14px, 4vw, 16px); line-height: 1.1 }
+      .tx span { font-size: clamp(11px, 3.2vw, 13px); line-height: 1.1 }
+      .bars { font-size: 16px; margin-right: 2px }
+      .dur { font-size: 12px; width: 40px }
+      */
+    }
+  </style>
+</head>
+
+<body>
+  <main class="board" id="board">
+
+    <!-- Up next -->
+    <section id="up" class="glass">
+      <div class="panel-clip">
+      <a href="#" id="up-back" class="p cx ico" aria-label="Back"><i><svg
+        aria-hidden="true" focusable="false" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512">
+            <path fill="currentColor"
+              d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z">
+            </path>
+          </svg></i></a>
+      <h2 id="up-title" class="p cy t">$contentdir</h2>
+      <span id="up-meta" class="p t sub"></span>
+      <div class="queue">
+      <a href="#" class="row"><span class="thumb"></span><span class="tx"><b>$content1</b><span>$content2</span></span><i class="ico bars"><svg aria-hidden="true" focusable="false" role="img"
+            xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512">
+            <path fill="currentColor"
+              d="M160 80c0-26.5 21.5-48 48-48h32c26.5 0 48 21.5 48 48V432c0 26.5-21.5 48-48 48H208c-26.5 0-48-21.5-48-48V80zM0 272c0-26.5 21.5-48 48-48H80c26.5 0 48 21.5 48 48V432c0 26.5-21.5 48-48 48H48c-26.5 0-48-21.5-48-48V272zM368 96h32c26.5 0 48 21.5 48 48V432c0 26.5-21.5 48-48 48H368c-26.5 0-48-21.5-48-48V144c0-26.5 21.5-48 48-48z">
+            </path>
+          </svg></i><span class="dur">--:--</span></a>
+      <i class="dv"></i>
+      </div>
+          </div>
+          <span id="st1" class="star"><i></i></span>
+    </section>
+
+  </main>
+
+  
+  
+</body>
+
+</html>

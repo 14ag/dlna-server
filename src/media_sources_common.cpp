@@ -14,6 +14,7 @@
 #include <shared_mutex>
 #include <thread>
 #include <algorithm>
+#include <chrono>
 #include <ctime>
 #include <functional>
 #include <utility>
@@ -332,6 +333,8 @@ void MediaSources::Scan() {
     if (!database->Save(MediaDatabase::DefaultDatabasePath())) {
         LogPrint(L"Media database save failed: %ls", MediaDatabase::DefaultDatabasePath().c_str());
     }
+    m_lastScanCompletedMs.store(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count(), std::memory_order_release);
     LogPrint(L"Scan complete.");
 }
 

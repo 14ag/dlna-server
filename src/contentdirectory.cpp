@@ -8,6 +8,7 @@
 #include "server.h"
 #include "browse_page_cap.h"
 #include "http_common.h"
+#include "web_content.h"
 #include <algorithm>
 #include <atomic>
 #include <sstream>
@@ -398,32 +399,6 @@ std::string BrowseSearchResponse(const std::string& actionName, const std::vecto
 }
 
 namespace {
-// every url on the page is relative so it works from any host name including loopback
-const char* const kWebPageStyle =
-    "body{font-family:sans-serif;margin:2em;background:#111;color:#eee}"
-    "a{color:#8cf;text-decoration:none;display:block;padding:.6em .8em}"
-    "a:focus,a:hover{outline:3px solid #fc0;background:#222}"
-    "a.dir::before{content:\"\\25B8\";margin-right:.5em}"
-    "video,audio{width:100%;max-height:80vh}img{max-width:100%}";
-
-// up and down move focus between links for keyboard and tv remote
-// keyCode is the fallback for old tv browsers
-const char* const kWebPageKeys =
-    "<script>document.addEventListener('keydown',function(e){"
-    "var d=e.key==='ArrowDown'||e.keyCode===40;var u=e.key==='ArrowUp'||e.keyCode===38;"
-    "if(!d&&!u)return;"
-    "var l=[].slice.call(document.querySelectorAll('a'));"
-    "var i=l.indexOf(document.activeElement);"
-    "var n=l[d?Math.min(i+1,l.length-1):Math.max(i-1,0)];"
-    "if(n){n.focus();e.preventDefault();}});"
-    "var f=document.querySelector('a');if(f)f.focus();</script></body></html>";
-
-std::string WebPageHead(const std::wstring& title) {
-    return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-           "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-           "<title>" + EscapeWide(title) + "</title><style>" + kWebPageStyle + "</style></head><body>";
-}
-
 std::string BrowseLink(int containerId) {
     return containerId == 0 ? std::string("/browse") : "/browse/" + std::to_string(containerId);
 }
@@ -446,35 +421,38 @@ int ContentDirectory::HandleWebRoute(const std::string& path, std::string& body,
         (isPlay ? !item.isFolder
                 : AppMedia.TryGetChildren(id, children) == MediaSources::GetChildrenResult::Success);
     if (!found) {
-        body = WebPageHead(L"Not found") + "<h1>Not found</h1><a href=\"/browse\">Home</a></body></html>";
+        body = WebContent::RenderBrowsePage(L"Not found", "/browse", {}, 0);
         return 404;
     }
 
     if (isPlay) {
-        const std::string src = XMLEscapeUtf8("/media/" + std::to_string(item.id) + BuildMediaResourceUrlExtensionSuffix(item.path));
-        body = WebPageHead(item.title) + "<a href=\"" + BrowseLink(item.parentId) + "\">Back</a><h1>" + EscapeWide(item.title) + "</h1>";
-        if (item.mimeType.rfind(L"image/", 0) == 0) {
-            body += "<img src=\"" + src + "\">";
-        } else {
-            const std::string tag = item.mimeType.rfind(L"audio/", 0) == 0 ? "audio" : "video";
-            body += "<" + tag + " src=\"" + src + "\" controls autoplay playsinline></" + tag + ">";
-        }
-        body += "</body></html>";
+        std::vector<MediaItem> siblings;
+        AppMedia.TryGetChildren(item.parentId, siblings);
+        std::stable_partition(siblings.begin(), siblings.end(), [](const MediaItem& child) { return child.isFolder; });
+        std::vector<int> playable;
+        for (const auto& sibling : siblings) if (!sibling.isFolder) playable.push_back(sibling.id);
+        auto current = std::find(playable.begin(), playable.end(), item.id);
+        const std::string prev = current != playable.end() && current != playable.begin() ? "/play/" + std::to_string(*(current - 1)) : "";
+        const std::string next = current != playable.end() && current + 1 != playable.end() ? "/play/" + std::to_string(*(current + 1)) : "";
+        const std::string src = "/media/" + std::to_string(item.id) + BuildMediaResourceUrlExtensionSuffix(item.path);
+        body = WebContent::RenderPlayerPage(item.title, BrowseLink(item.parentId), src, item.mimeType, prev, next);
         return 200;
     }
 
     std::stable_partition(children.begin(), children.end(), [](const MediaItem& child) { return child.isFolder; });
     const std::wstring title = id == 0 ? AppConfig.GetDeviceDescriptionConfig().serverName : item.title;
-    body = WebPageHead(title) + "<h1>" + EscapeWide(title) + "</h1>";
-    if (id != 0) body += "<a href=\"" + BrowseLink(item.parentId) + "\">..</a>";
-    if (children.empty()) body += "<p>No media yet</p>";
+    std::vector<WebContentRow> rows;
+    rows.reserve(children.size());
     for (const auto& child : children) {
-        body += child.isFolder
-            ? "<a class=\"dir\" href=\"" + BrowseLink(child.id) + "\">"
-            : "<a href=\"/play/" + std::to_string(child.id) + "\">";
-        body += EscapeWide(child.title) + "</a>";
+        const std::wstring kind = child.isFolder ? L"Folder" :
+            child.mimeType.rfind(L"video/", 0) == 0 ? L"Video" :
+            child.mimeType.rfind(L"audio/", 0) == 0 ? L"Audio" :
+            child.mimeType.rfind(L"image/", 0) == 0 ? L"Image" : L"Media";
+        rows.push_back({child.title, kind,
+            child.isFolder ? BrowseLink(child.id) : "/play/" + std::to_string(child.id), "--:--"});
     }
-    body += kWebPageKeys;
+    body = WebContent::RenderBrowsePage(title, id == 0 ? "/" : BrowseLink(item.parentId), rows,
+                                        AppMedia.GetLastScanCompletedMs());
     return 200;
 }
 

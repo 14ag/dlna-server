@@ -117,6 +117,7 @@ def media_folder(tmp_path):
     folder = tmp_path / "Filmek-\u00e1rv\u00edzt\u0171r\u0151"
     folder.mkdir()
     (folder / "clip.mp4").write_bytes(b"x")
+    (folder / "clip-two.mp4").write_bytes(b"x")
     return folder
 
 
@@ -135,24 +136,56 @@ def test_root_redirects_to_browse(media_folder):
 def test_browse_page_is_utf8_with_no_mojibake_or_emoji(media_folder):
     status, _, out = route("/browse", media_folder)
     assert status == 200
-    assert '<meta charset="utf-8">' in out
+    assert re.search(r'<meta charset="utf-8">', out, re.I)
     assert "\u00e1rv\u00edzt\u0171r\u0151" in out
     assert "\u00f0\u0178" not in out
     assert not any(ord(c) > 0xFFFF for c in out)
     assert "ArrowDown" in out
     assert "?path=" not in out
+    assert '<section id="up" class="glass">' in out and "last refreshed" in out.lower()
+    assert re.search(r'data-refreshed-ms="\d+"', out)
+    assert "--:--" in out
+    assert "Blue Horizon" not in out
+    assert "$contentdir" not in out
 
 
 def test_browse_to_play_chain(media_folder):
     _, _, root = route("/browse", media_folder)
-    folder_id = re.search(r'class="dir" href="/browse/(\d+)"', root).group(1)
+    folder_id = re.search(r'<a href="/browse/(\d+)" class="row', root).group(1)
     status, _, listing = route(f"/browse/{folder_id}", media_folder)
     assert status == 200
+    assert listing.count('class="row"') == 2
+    assert listing.count('<i class="dv"></i>') == 1
     play_id = re.search(r'href="/play/(\d+)"', listing).group(1)
     status, _, page = route(f"/play/{play_id}", media_folder)
     assert status == 200
-    assert "<video" in page and "controls" in page
+    assert "<video" in page and "class=\"media-player\"" in page
+    assert 'id="up-back"' in page
+    assert "id=\"player-play\"" in page and "id=\"player-seek\"" in page
+    assert "player-next" in page and "player-prev" in page
+    assert " controls" not in page
     assert f'src="/media/{play_id}.mp4"' in page
+
+
+def test_web_content_template_is_embedded_and_route_renderer_is_separate():
+    template = (Path(__file__).resolve().parents[1] / "web_content.html").read_text(encoding="utf-8")
+    content_directory = (SRC / "contentdirectory.cpp").read_text(encoding="utf-8")
+    web_content = (SRC / "web_content.cpp").read_text(encoding="utf-8")
+    cmake = (Path(__file__).resolve().parents[1] / "CMakeLists.txt").read_text(encoding="utf-8")
+
+    assert '<section id="up" class="glass">' in template
+    assert '<div class="panel-clip">' in template
+    assert '<div class="queue">' in template
+    assert 'class="row"' in template and "$content1" in template and "$content2" in template
+    assert "$contentdir" in template and template.count('class="row"') == 1
+    assert template.count('class="dv"') == 1
+    assert "Blue Horizon" not in template
+    assert not re.search(r'class="row r[1-5]|\.r[1-5]|\.d[1-4]', template)
+    assert "data-uxp-preview-bridge" not in template
+    assert "kWebPageStyle" not in content_directory
+    assert "HandleWebRoute" in content_directory and "WebContent" in content_directory
+    assert "RenderBrowsePage" in web_content and "RenderPlayerPage" in web_content
+    assert "web_content.cpp" in cmake and "web_content_template.h.in" in cmake
 
 
 def test_unknown_web_routes(media_folder):

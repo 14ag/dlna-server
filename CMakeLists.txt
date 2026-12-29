@@ -39,6 +39,24 @@ endforeach()
 
 configure_file(${CMAKE_SOURCE_DIR}/src/version.h.in ${CMAKE_BINARY_DIR}/generated/version.h @ONLY)
 configure_file(${CMAKE_SOURCE_DIR}/src/app_identity.h.in ${CMAKE_BINARY_DIR}/generated/app_identity.h @ONLY)
+file(READ "${CMAKE_SOURCE_DIR}/web_content.html" WEB_CONTENT_TEMPLATE)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/web_content.html")
+string(LENGTH "${WEB_CONTENT_TEMPLATE}" WEB_CONTENT_LENGTH)
+set(WEB_CONTENT_OFFSET 0)
+set(WEB_CONTENT_TEMPLATE_CHUNKS "")
+while(WEB_CONTENT_OFFSET LESS WEB_CONTENT_LENGTH)
+    math(EXPR WEB_CONTENT_REMAINING "${WEB_CONTENT_LENGTH} - ${WEB_CONTENT_OFFSET}")
+    if(WEB_CONTENT_REMAINING GREATER 8000)
+        set(WEB_CONTENT_CHUNK_LENGTH 8000)
+    else()
+        set(WEB_CONTENT_CHUNK_LENGTH ${WEB_CONTENT_REMAINING})
+    endif()
+    string(SUBSTRING "${WEB_CONTENT_TEMPLATE}" ${WEB_CONTENT_OFFSET} ${WEB_CONTENT_CHUNK_LENGTH} WEB_CONTENT_CHUNK)
+    string(APPEND WEB_CONTENT_TEMPLATE_CHUNKS "R\"DLNAWEB(${WEB_CONTENT_CHUNK})DLNAWEB\",\n")
+    math(EXPR WEB_CONTENT_OFFSET "${WEB_CONTENT_OFFSET} + ${WEB_CONTENT_CHUNK_LENGTH}")
+endwhile()
+configure_file(${CMAKE_SOURCE_DIR}/src/web_content_template.h.in
+    ${CMAKE_BINARY_DIR}/generated/web_content_template.h @ONLY)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,6 +95,7 @@ set(SOURCES
          src/httpserver.cpp
          src/http_common.cpp
          src/contentdirectory.cpp
+         src/web_content.cpp
          src/upnp_eventing.cpp
          src/ssdp.cpp
          src/ssdp_common.cpp
@@ -119,6 +138,7 @@ set(HEADERS
          src/transmitfile_chunking.h
          src/http_common.h
          src/contentdirectory.h
+         src/web_content.h
          src/search_cache_budget.h
          src/upnp_eventing.h
          src/ssdp.h
@@ -210,6 +230,7 @@ add_library(dlna_core STATIC
          src/posix_log.cpp
          src/ipwhitelist.cpp
          src/contentdirectory.cpp
+         src/web_content.cpp
          src/upnp_eventing.cpp
          src/dlna_utils.cpp
          src/network_sources.cpp

@@ -1,0 +1,8 @@
+#ifndef WEB_CONTENT_TEMPLATE_H
+#define WEB_CONTENT_TEMPLATE_H
+
+inline constexpr const char* kWebContentTemplateParts[] = {
+@WEB_CONTENT_TEMPLATE_CHUNKS@nullptr
+};
+
+#endif
